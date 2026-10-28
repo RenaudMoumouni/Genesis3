@@ -89,6 +89,11 @@ describe('water geography validation', () => {
     ['invalid depth', (data: TestDataset) => { data.waterBodies[0].maxDepthM = 0 }, /depth/i],
     ['invalid shore width', (data: TestDataset) => { data.waterBodies[0].shore.outerWidthM = -1 }, /shore/i],
     ['overlapping shores', (data: TestDataset) => { data.waterBodies[1].contour = [[8, 0], [12, 0], [12, 4], [8, 4]] }, /overlap/i],
+    ['crossing contours without contained vertices', (data: TestDataset) => {
+      data.waterBodies[0].shore = { innerWidthM: 0.1, outerWidthM: 0.1 }
+      data.waterBodies[1].shore = { innerWidthM: 0.1, outerWidthM: 0.1 }
+      data.waterBodies[1].contour = [[1.5, -2], [2.5, -2], [2.5, 6], [1.5, 6]]
+    }, /overlap/i],
   ])('rejects %s', (_name, mutate, message) => {
     const data = validDataset()
     mutate(data)

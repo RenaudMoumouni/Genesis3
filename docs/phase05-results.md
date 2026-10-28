@@ -55,8 +55,8 @@ All six final GLBs pass Khronos validation with no errors.
 ## Verification
 
 - Backend: `py -3.12 -m pytest tests/ -v` — **29 passed**.
-- Frontend: `npm test -- --run` — **46 passed** across 10 files.
-- Production: `npm run build` — passed; 763.88 kB JS (206.62 kB gzip), with
+- Frontend: `npm test -- --run` — **47 passed** across 10 files.
+- Production: `npm run build` — passed; 764.28 kB JS (206.71 kB gzip), with
   Vite's existing large-chunk warning.
 - Browser: Edge/Chromium loaded all 47 textures, connected to WebSocket v1,
   preserved simulation controls, and rendered every water body from close,

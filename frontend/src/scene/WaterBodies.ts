@@ -197,6 +197,14 @@ function selfIntersects(contour: readonly Point2[]): boolean {
 function bodiesOverlap(a: WaterBody, b: WaterBody): boolean {
   if (a.contour.some(([x, z]) => pointInPolygon(x, z, b.contour))
     || b.contour.some(([x, z]) => pointInPolygon(x, z, a.contour))) return true
+  for (let i = 0; i < a.contour.length; i++) {
+    for (let j = 0; j < b.contour.length; j++) {
+      if (segmentsIntersect(
+        a.contour[i], a.contour[(i + 1) % a.contour.length],
+        b.contour[j], b.contour[(j + 1) % b.contour.length],
+      )) return true
+    }
+  }
   let minimum = Number.POSITIVE_INFINITY
   for (const [x, z] of a.contour) minimum = Math.min(minimum, Math.abs(signedDistanceToContour(x, z, b.contour)))
   for (const [x, z] of b.contour) minimum = Math.min(minimum, Math.abs(signedDistanceToContour(x, z, a.contour)))
@@ -211,7 +219,12 @@ function segmentsIntersect(a: Point2, b: Point2, c: Point2, d: Point2): boolean 
   const abD = orientation(a, b, d)
   const cdA = orientation(c, d, a)
   const cdB = orientation(c, d, b)
-  return abC * abD < 0 && cdA * cdB < 0
+  if (abC * abD < 0 && cdA * cdB < 0) return true
+  const epsilon = 1e-9
+  return (Math.abs(abC) < epsilon && pointOnSegment(c[0], c[1], a[0], a[1], b[0], b[1]))
+    || (Math.abs(abD) < epsilon && pointOnSegment(d[0], d[1], a[0], a[1], b[0], b[1]))
+    || (Math.abs(cdA) < epsilon && pointOnSegment(a[0], a[1], c[0], c[1], d[0], d[1]))
+    || (Math.abs(cdB) < epsilon && pointOnSegment(b[0], b[1], c[0], c[1], d[0], d[1]))
 }
 
 function distanceToSegment(
