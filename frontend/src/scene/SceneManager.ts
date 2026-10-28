@@ -93,7 +93,7 @@ export class SceneManager {
     }
 
     this.scene = new THREE.Scene()
-    this.cam = createCameraController(canvas)
+    this.cam = createCameraController(canvas, new URLSearchParams(window.location.search).get('view'))
     this.sky = createSky(this.scene)
     this.sky.light.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize)
 

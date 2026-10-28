@@ -96,16 +96,19 @@ export function createVegetation(
     list: InstancePool[],
     index: number,
     scaleMultiplier = 1,
+    composite = false,
   ) {
     if (!list.length) return
-    const pool = list[index % list.length]
-    const count = counts.get(pool.mesh) ?? 0
     dummy.position.set(item.x, item.y, item.z)
     dummy.rotation.set(0, item.rotationY, 0)
     dummy.scale.setScalar(item.scale * scaleMultiplier)
     dummy.updateMatrix()
-    pool.mesh.setMatrixAt(count, dummy.matrix)
-    counts.set(pool.mesh, count + 1)
+    const selected = composite ? list : [list[index % list.length]]
+    for (const pool of selected) {
+      const count = counts.get(pool.mesh) ?? 0
+      pool.mesh.setMatrixAt(count, dummy.matrix)
+      counts.set(pool.mesh, count + 1)
+    }
   }
 
   function update(camera: THREE.Camera) {
@@ -123,7 +126,7 @@ export function createVegetation(
       const scale = item.species === 'broadleaf'
         ? 0.5
         : 1.1
-      place(item, list, index, scale)
+      place(item, list, index, scale, true)
     })
     grassInstances.forEach((item, index) => {
       if (Math.hypot(camera.position.x - item.x, camera.position.z - item.z) < quality.grassDistance) {

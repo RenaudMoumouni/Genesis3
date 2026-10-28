@@ -30,6 +30,21 @@ describe('canonical water geography', () => {
       .toBeGreaterThan(100)
   })
 
+  it('keeps canonical shoreline segments short enough to avoid angular banks', () => {
+    for (const body of WATER_BODIES) {
+      const longestEdge = Math.max(...body.contour.map(([x, z], index) => {
+        const [nextX, nextZ] = body.contour[(index + 1) % body.contour.length]
+        return Math.hypot(nextX - x, nextZ - z)
+      }))
+      expect(longestEdge).toBeLessThanOrEqual(3.5)
+    }
+  })
+
+  it('gives the deep lake enough dry-bank width for a gradual transition', () => {
+    const lake = WATER_BODIES.find(({ type }) => type === 'lake')!
+    expect(lake.shore.outerWidthM).toBeGreaterThanOrEqual(lake.maxDepthM * 2.5)
+  })
+
   it('treats polygon edges and vertices as aquatic boundaries', () => {
     expect(pointInPolygon(2, 2, square)).toBe(true)
     expect(pointInPolygon(2, 0, square)).toBe(true)

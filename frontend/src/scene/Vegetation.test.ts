@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import {
   configureFoliageMaterial,
+  createVegetation,
   distanceBucket,
   getVegetationQuality,
   selectAssetKey,
@@ -68,5 +69,35 @@ describe('vegetation render policy', () => {
     expect(medium.density).toBeLessThan(high.density)
     expect(low.treeFarDistance).toBeLessThan(medium.treeFarDistance)
     expect(medium.treeFarDistance).toBeLessThan(high.treeFarDistance)
+  })
+
+  it('instantiates every trunk and foliage sub-mesh for each visible tree', () => {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+      0, 0, 0, 1, 0, 0, 0, 1, 0,
+    ], 3))
+    const trunkMaterial = new THREE.MeshBasicMaterial()
+    const leafMaterial = new THREE.MeshBasicMaterial()
+    leafMaterial.name = 'Leaves'
+    const model = new THREE.Group()
+    model.add(new THREE.Mesh(geometry, trunkMaterial), new THREE.Mesh(geometry, leafMaterial))
+    const models = emptyModels()
+    models.broadleafNear = model
+    const vegetation = createVegetation({
+      trees: [{ species: 'broadleaf', x: 0, y: 0, z: 0, rotationY: 0, scale: 1 }],
+      grass: [],
+      rocks: [],
+    }, models)
+
+    vegetation.update(new THREE.PerspectiveCamera())
+
+    const visibleParts = vegetation.group.children
+      .filter((child): child is THREE.InstancedMesh => child instanceof THREE.InstancedMesh)
+      .filter((mesh) => mesh.count === 1)
+    expect(visibleParts).toHaveLength(2)
+    vegetation.dispose()
+    geometry.dispose()
+    trunkMaterial.dispose()
+    leafMaterial.dispose()
   })
 })

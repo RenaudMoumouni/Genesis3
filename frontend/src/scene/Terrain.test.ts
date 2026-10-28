@@ -33,14 +33,20 @@ describe('terrain surface', () => {
   })
 
   it('creates a progressive outer bank for the main lake', () => {
-    const contour = heightAt(-72, -43)
-    const middleBank = heightAt(-75.5, -43)
-    const outerBank = heightAt(-79, -43)
+    const contour = heightAt(-71.125, -43.75)
+    const middleBank = heightAt(-76.125, -43.75)
+    const outerBank = heightAt(-81.125, -43.75)
 
     expect(contour).toBeLessThan(middleBank)
     expect(middleBank).toBeLessThan(outerBank)
-    expect(outerBank).toBe(baseHeightAt(-79, -43))
-    expect(heightAt(-75.5, -43)).toBe(heightAt(-75.5, -43))
+    expect(outerBank).toBe(baseHeightAt(-81.125, -43.75))
+    expect(heightAt(-76.125, -43.75)).toBe(heightAt(-76.125, -43.75))
+  })
+
+  it('keeps the visually exposed main-lake bank below a harsh slope', () => {
+    const lake = WATER_BODIES.find(({ type }) => type === 'lake')!
+    const steepestContour = Math.max(...lake.contour.map(([x, z]) => slopeAt(x, z)))
+    expect(steepestContour).toBeLessThan(0.8)
   })
 
   it('classifies damp ground, meadow, and steep rock consistently', () => {
