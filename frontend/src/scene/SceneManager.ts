@@ -17,6 +17,9 @@ import { PerformanceMonitor } from './PerformanceMonitor'
 import { distanceToDryShore, isAquaticAt } from './WaterBodies'
 
 export type QualityPreset = 'low' | 'medium' | 'high'
+export type RenderCategory = 'terrain' | 'trees' | 'grass' | 'rocks' | 'water'
+
+export type RenderTriangleBreakdown = Record<RenderCategory, number> & { total: number }
 
 interface QualitySettings {
   shadowMapSize: number
@@ -76,7 +79,7 @@ export class SceneManager {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.0
+    this.renderer.toneMappingExposure = 1.08
 
     if (new URLSearchParams(window.location.search).has('stats')) {
       this.statsOverlay = document.createElement('pre')
@@ -173,10 +176,13 @@ export class SceneManager {
       ? String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL))
       : 'WebGL renderer hidden'
     const info = this.renderer.info
+    const breakdown = measureSceneTriangles(this.scene)
     const canvas = this.renderer.domElement
     this.statsOverlay!.textContent = [
       `FPS ${measurement?.fps ?? 'warming'} | ${measurement?.frameTimeMs ?? '-'} ms`,
       `Calls ${info.render.calls} | Triangles ${info.render.triangles.toLocaleString('en-US')}`,
+      `Terrain ${formatTriangles(breakdown.terrain)} | Trees ${formatTriangles(breakdown.trees)}`,
+      `Grass ${formatTriangles(breakdown.grass)} | Rocks ${formatTriangles(breakdown.rocks)} | Water ${formatTriangles(breakdown.water)}`,
       `Geometries ${info.memory.geometries} | Textures ${info.memory.textures}`,
       `Viewport ${canvas.width}x${canvas.height}`,
       `GPU ${gpu}`,
@@ -196,4 +202,49 @@ export class SceneManager {
     this.statsOverlay?.remove()
     this.renderer.dispose()
   }
+}
+
+export function measureSceneTriangles(scene: THREE.Object3D): RenderTriangleBreakdown {
+  const result: RenderTriangleBreakdown = {
+    terrain: 0,
+    trees: 0,
+    grass: 0,
+    rocks: 0,
+    water: 0,
+    total: 0,
+  }
+  scene.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || !isEffectivelyVisible(object)) return
+    const category = renderCategoryFor(object)
+    if (!category) return
+    const position = object.geometry.getAttribute('position')
+    const triangles = (object.geometry.index?.count ?? position?.count ?? 0) / 3
+    const instances = object instanceof THREE.InstancedMesh ? object.count : 1
+    result[category] += triangles * instances
+  })
+  result.total = result.terrain + result.trees + result.grass + result.rocks + result.water
+  return result
+}
+
+function renderCategoryFor(object: THREE.Object3D): RenderCategory | null {
+  let current: THREE.Object3D | null = object
+  while (current) {
+    const category = current.userData.renderCategory as RenderCategory | undefined
+    if (category) return category
+    current = current.parent
+  }
+  return null
+}
+
+function isEffectivelyVisible(object: THREE.Object3D): boolean {
+  let current: THREE.Object3D | null = object
+  while (current) {
+    if (!current.visible) return false
+    current = current.parent
+  }
+  return true
+}
+
+function formatTriangles(value: number): string {
+  return Math.round(value).toLocaleString('en-US')
 }

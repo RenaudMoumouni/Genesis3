@@ -44,10 +44,14 @@ describe('terrain surface', () => {
   })
 
   it('classifies damp ground, meadow, and steep rock consistently', () => {
-    expect(classifyTerrainColor(-0.5, 0.1)).toBe(0x365538)
-    expect(classifyTerrainColor(4, 0.1)).toBe(0x526b3c)
-    expect(classifyTerrainColor(4, 0.8)).toBe(0x6a6557)
+    expect(classifyTerrainColor(-0.5, 0.1)).toBe(0x315f46)
+    expect(classifyTerrainColor(4, 0.1)).toBe(0x5c7f3f)
+    expect(classifyTerrainColor(4, 0.8)).toBe(0x6f715e)
     expect(terrainColorAt(12, -8)).toBe(terrainColorAt(12, -8))
+  })
+
+  it('adds a damp green transition beside canonical shores', () => {
+    expect(terrainColorAt(-79, -43)).not.toBe(terrainColorAt(0, 0))
   })
 })
 

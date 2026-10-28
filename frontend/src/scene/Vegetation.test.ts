@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import {
+  configureFoliageMaterial,
   distanceBucket,
   getVegetationQuality,
   selectAssetKey,
@@ -43,5 +44,29 @@ describe('vegetation render policy', () => {
     expect(selectAssetKey('broadleaf', 'near', models)).toBe('broadleafFar')
     expect(selectAssetKey('conifer', 'near', models)).toBeNull()
     expect(selectAssetKey('grass', 'near', models)).toBeNull()
+  })
+
+  it('keeps transparent leaf cards dense and double-sided without a destructive cutoff', () => {
+    const material = new THREE.MeshStandardMaterial({ transparent: true, alphaTest: 0.25 })
+    material.name = 'Jacaranda_Leaves'
+
+    configureFoliageMaterial(material)
+
+    expect(material.side).toBe(THREE.DoubleSide)
+    expect(material.alphaTest).toBe(0)
+    expect(material.alphaHash).toBe(true)
+    expect(material.transparent).toBe(false)
+    expect(material.depthWrite).toBe(true)
+  })
+
+  it('scales density and view distances monotonically across quality presets', () => {
+    const low = getVegetationQuality('low')
+    const medium = getVegetationQuality('medium')
+    const high = getVegetationQuality('high')
+
+    expect(low.density).toBeLessThan(medium.density)
+    expect(medium.density).toBeLessThan(high.density)
+    expect(low.treeFarDistance).toBeLessThan(medium.treeFarDistance)
+    expect(medium.treeFarDistance).toBeLessThan(high.treeFarDistance)
   })
 })

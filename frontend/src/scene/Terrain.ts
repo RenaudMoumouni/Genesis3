@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { NatureAssets } from './AssetLoader'
-import { signedDistanceToContour, WATER_BODIES } from './WaterBodies'
+import { distanceToNearestWater, signedDistanceToContour, WATER_BODIES } from './WaterBodies'
 
 // Simple 2D value noise — good enough for rolling hills, no deps
 function hash(x: number, z: number): number {
@@ -67,14 +67,20 @@ export function slopeAt(x: number, z: number): number {
 }
 
 export function classifyTerrainColor(height: number, slope: number): number {
-  if (slope > 0.55) return 0x6a6557
-  if (height < 0.5) return 0x365538
-  return 0x526b3c
+  if (slope > 0.55) return 0x6f715e
+  if (height < 0.5) return 0x315f46
+  return 0x5c7f3f
 }
 
 export function terrainColorAt(x: number, z: number): number {
-  const color = new THREE.Color(classifyTerrainColor(heightAt(x, z), slopeAt(x, z)))
-  color.offsetHSL((smoothNoise(x * 0.08, z * 0.08) - 0.5) * 0.025, 0, 0)
+  const slope = slopeAt(x, z)
+  const color = new THREE.Color(classifyTerrainColor(heightAt(x, z), slope))
+  const shoreDistance = distanceToNearestWater(x, z)
+  if (shoreDistance < 8 && slope <= 0.55) {
+    color.lerp(new THREE.Color(0x2f6546), (1 - shoreDistance / 8) * 0.42)
+  }
+  const variation = smoothNoise(x * 0.08, z * 0.08) - 0.5
+  color.offsetHSL(variation * 0.03, variation * 0.06, variation * 0.045)
   return color.getHex()
 }
 
@@ -143,6 +149,7 @@ export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult
 
   const mesh = new THREE.Mesh(geo, mat)
   mesh.receiveShadow = true
+  mesh.userData.renderCategory = 'terrain'
 
   return {
     mesh,

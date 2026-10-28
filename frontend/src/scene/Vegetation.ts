@@ -52,6 +52,8 @@ interface InstancePool {
   mesh: THREE.InstancedMesh
 }
 
+type VegetationRenderCategory = 'trees' | 'grass' | 'rocks'
+
 export interface VegetationResult {
   group: THREE.Group
   update: (camera: THREE.Camera) => void
@@ -76,12 +78,12 @@ export function createVegetation(
   const coniferCount = treeInstances.length - broadleafCount
 
   const pools = {
-    broadleafNear: createPools(models[selectAssetKey('broadleaf', 'near', models)!]!, broadleafCount, true),
-    broadleafFar: createPools(models[selectAssetKey('broadleaf', 'far', models)!]!, broadleafCount, false),
-    coniferNear: createPools(models[selectAssetKey('conifer', 'near', models)!]!, coniferCount, true),
-    coniferFar: createPools(models[selectAssetKey('conifer', 'far', models)!]!, coniferCount, false),
-    grass: createPools(models.grass!, grassInstances.length, false, true),
-    rocks: createPools(models.rocks!, rockInstances.length, false),
+    broadleafNear: createPools(models[selectAssetKey('broadleaf', 'near', models)!]!, broadleafCount, true, 'trees'),
+    broadleafFar: createPools(models[selectAssetKey('broadleaf', 'far', models)!]!, broadleafCount, false, 'trees'),
+    coniferNear: createPools(models[selectAssetKey('conifer', 'near', models)!]!, coniferCount, true, 'trees'),
+    coniferFar: createPools(models[selectAssetKey('conifer', 'far', models)!]!, coniferCount, false, 'trees'),
+    grass: createPools(models.grass!, grassInstances.length, false, 'grass', true),
+    rocks: createPools(models.rocks!, rockInstances.length, false, 'rocks'),
   }
   for (const list of Object.values(pools)) for (const pool of list) group.add(pool.mesh)
 
@@ -163,6 +165,7 @@ function createPools(
   source: THREE.Group,
   capacity: number,
   castShadow: boolean,
+  category: VegetationRenderCategory,
   doubleSided = false,
 ): InstancePool[] {
   const variants: THREE.Mesh[] = []
@@ -174,9 +177,7 @@ function createPools(
     for (const material of materials) {
       if (doubleSided) material.side = THREE.DoubleSide
       if (/leaves|twigs|grass/i.test(material.name)) {
-        material.alphaTest = 0.25
-        material.transparent = true
-        material.depthWrite = false
+        configureFoliageMaterial(material)
       } else {
         material.depthWrite = true
       }
@@ -186,9 +187,19 @@ function createPools(
     mesh.castShadow = castShadow
     mesh.receiveShadow = true
     mesh.frustumCulled = false
+    mesh.userData.renderCategory = category
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     return { mesh }
   })
+}
+
+export function configureFoliageMaterial(material: THREE.Material) {
+  material.side = THREE.DoubleSide
+  material.alphaTest = 0
+  material.alphaHash = true
+  material.transparent = false
+  material.depthWrite = true
+  material.needsUpdate = true
 }
 
 function emptyModels(): NatureAssets['models'] {

@@ -8,10 +8,10 @@ export interface SkyResult {
 }
 
 export function createSky(scene: THREE.Scene): SkyResult {
-  const hemi = new THREE.HemisphereLight(0x87ceeb, 0x556b2f, 0.6)
+  const hemi = new THREE.HemisphereLight(0xa8d8f0, 0x587044, 0.85)
   scene.add(hemi)
 
-  const dir = new THREE.DirectionalLight(0xfff4e6, 1.2)
+  const dir = new THREE.DirectionalLight(0xfff3dc, 1.35)
   dir.position.set(50, 80, 30)
   dir.castShadow = true
   dir.shadow.mapSize.set(2048, 2048)
@@ -34,7 +34,7 @@ export function createSky(scene: THREE.Scene): SkyResult {
       scene.environment = environment
       scene.background = environment
       scene.backgroundBlurriness = 0.08
-      scene.environmentIntensity = 0.7
+      scene.environmentIntensity = 0.9
     },
     dispose() {
       scene.remove(hemi)
