@@ -9,6 +9,11 @@ import {
   loadNatureAssets,
   type NatureAssets,
 } from './AssetLoader'
+import {
+  createProceduralVegetationLayout,
+  type VegetationLayout,
+} from './VegetationLayout'
+import { PerformanceMonitor } from './PerformanceMonitor'
 
 export type QualityPreset = 'low' | 'medium' | 'high'
 
@@ -20,8 +25,25 @@ interface QualitySettings {
 
 const QUALITY: Record<QualityPreset, QualitySettings> = {
   low: { shadowMapSize: 512, pixelRatioMax: 1, antialias: false },
-  medium: { shadowMapSize: 1024, pixelRatioMax: 1.5, antialias: true },
+  medium: { shadowMapSize: 1024, pixelRatioMax: 1.25, antialias: true },
   high: { shadowMapSize: 2048, pixelRatioMax: 2, antialias: true },
+}
+
+interface ElementObserver {
+  observe: (element: Element) => void
+  disconnect: () => void
+}
+
+type ElementObserverConstructor = new (callback: () => void) => ElementObserver
+
+export function observeElementSize(
+  element: Element,
+  onResize: () => void,
+  Observer: ElementObserverConstructor = ResizeObserver as unknown as ElementObserverConstructor,
+): () => void {
+  const observer = new Observer(onResize)
+  observer.observe(element)
+  return () => observer.disconnect()
 }
 
 export class SceneManager {
@@ -33,20 +55,38 @@ export class SceneManager {
   private vegetation: VegetationResult
   private water: WaterResult
   private assets: NatureAssets | null = null
+  private layout: VegetationLayout
+  private quality: QualityPreset
+  private stopObservingResize: () => void
   private rafId: number = 0
   private disposed = false
   private lastFrameTime = 0
+  private monitor = new PerformanceMonitor()
+  private statsOverlay: HTMLPreElement | null = null
+  private lastStatsUpdate = 0
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset = 'medium') {
     const q = QUALITY[quality]
+    this.quality = quality
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatioMax))
     this.renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
     this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.0
+
+    if (new URLSearchParams(window.location.search).has('stats')) {
+      this.statsOverlay = document.createElement('pre')
+      this.statsOverlay.dataset.testid = 'render-stats'
+      Object.assign(this.statsOverlay.style, {
+        position: 'fixed', left: '12px', bottom: '12px', zIndex: '10',
+        margin: '0', padding: '8px 10px', color: '#dfffe0',
+        background: '#07120ddd', font: '12px/1.4 monospace', pointerEvents: 'none',
+      })
+      document.body.append(this.statsOverlay)
+    }
 
     this.scene = new THREE.Scene()
     this.cam = createCameraController(canvas)
@@ -56,7 +96,12 @@ export class SceneManager {
     this.terrain = createTerrain()
     this.scene.add(this.terrain.mesh)
 
-    this.vegetation = createVegetation(this.terrain.heightAt)
+    this.layout = createProceduralVegetationLayout({
+      heightAt: this.terrain.heightAt,
+      slopeAt: this.terrain.slopeAt,
+      waterLevel: -1.5,
+    }, 456)
+    this.vegetation = createVegetation(this.layout, null, quality)
     this.scene.add(this.vegetation.group)
 
     this.water = createWater()
@@ -65,7 +110,7 @@ export class SceneManager {
     void this.installAssets()
 
     this._onResize = this._onResize.bind(this)
-    window.addEventListener('resize', this._onResize)
+    this.stopObservingResize = observeElementSize(canvas.parentElement ?? canvas, this._onResize)
 
     this.animate()
   }
@@ -81,12 +126,15 @@ export class SceneManager {
 
     const terrain = createTerrain(assets.terrain)
     const water = createWater(assets.terrain.detailNormal)
-    this.scene.remove(this.terrain.mesh, this.water.mesh)
+    const vegetation = createVegetation(this.layout, assets.models, this.quality)
+    this.scene.remove(this.terrain.mesh, this.water.mesh, this.vegetation.group)
     this.terrain.dispose()
     this.water.dispose()
+    this.vegetation.dispose()
     this.terrain = terrain
     this.water = water
-    this.scene.add(terrain.mesh, water.mesh)
+    this.vegetation = vegetation
+    this.scene.add(terrain.mesh, water.mesh, vegetation.group)
   }
 
   private _onResize() {
@@ -105,20 +153,45 @@ export class SceneManager {
     const deltaSeconds = this.lastFrameTime ? Math.min((now - this.lastFrameTime) / 1000, 0.1) : 0
     this.lastFrameTime = now
     this.cam.update()
+    this.vegetation.update(this.cam.camera)
     this.water.update(deltaSeconds)
     this.renderer.render(this.scene, this.cam.camera)
+    this.monitor.addFrame(now)
+    if (this.statsOverlay && now - this.lastStatsUpdate > 500) {
+      this.lastStatsUpdate = now
+      this.updateStatsOverlay()
+    }
+  }
+
+  private updateStatsOverlay() {
+    const measurement = this.monitor.measure()
+    const gl = this.renderer.getContext()
+    const debugInfo = gl.getExtension('WEBGL_debug_renderer_info')
+    const gpu = debugInfo
+      ? String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL))
+      : 'WebGL renderer hidden'
+    const info = this.renderer.info
+    const canvas = this.renderer.domElement
+    this.statsOverlay!.textContent = [
+      `FPS ${measurement?.fps ?? 'warming'} | ${measurement?.frameTimeMs ?? '-'} ms`,
+      `Calls ${info.render.calls} | Triangles ${info.render.triangles.toLocaleString('en-US')}`,
+      `Geometries ${info.memory.geometries} | Textures ${info.memory.textures}`,
+      `Viewport ${canvas.width}x${canvas.height}`,
+      `GPU ${gpu}`,
+    ].join('\n')
   }
 
   dispose() {
     this.disposed = true
     cancelAnimationFrame(this.rafId)
-    window.removeEventListener('resize', this._onResize)
+    this.stopObservingResize()
     this.cam.dispose()
     this.sky.dispose()
     this.terrain.dispose()
     this.vegetation.dispose()
     this.water.dispose()
     if (this.assets) disposeNatureAssets(this.assets)
+    this.statsOverlay?.remove()
     this.renderer.dispose()
   }
 }

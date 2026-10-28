@@ -7,8 +7,8 @@ here for provenance and reproducibility.
 
 | Shipped files | Poly Haven source | Author(s) | Processing |
 | --- | --- | --- | --- |
-| `nature/broadleaf-near.glb`, `nature/broadleaf-far.glb` | [Tree Small 02](https://polyhaven.com/a/tree_small_02) | Rico Cilliers | Geometry simplified to 12,571 / 3,838 triangles; embedded textures converted to WebP at 1024 / 512 px. |
-| `nature/conifer-near.glb`, `nature/conifer-far.glb` | [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | Rob Tuytel (photography), Rico Cilliers (modeling) | Geometry simplified to 9,041 / 2,053 triangles; embedded textures converted to WebP at 1024 / 512 px. |
+| `nature/broadleaf-near.glb`, `nature/broadleaf-far.glb` | [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) | Rico Cilliers (asset), Rob Tuytel (guidance) | Geometry simplified to 40,580 / 29,697 triangles; embedded textures converted to WebP at 1024 / 512 px. |
+| `nature/conifer-near.glb`, `nature/conifer-far.glb` | [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | Rob Tuytel (photography), Rico Cilliers (modeling) | Geometry simplified to 35,053 / 7,952 triangles; embedded textures converted to WebP at 1024 / 512 px. |
 | `nature/grass-clumps.glb` | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel (photography), Rico Cilliers (modeling) | Geometry simplified to 12,362 triangles; embedded textures converted to 1024 px WebP. |
 | `nature/mossy-rocks.glb` | [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen | Geometry simplified to 18,927 triangles; embedded textures converted to 1024 px WebP. |
 | `textures/leafy-grass-*.jpg` | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni | 1K color, normal, and roughness maps. |

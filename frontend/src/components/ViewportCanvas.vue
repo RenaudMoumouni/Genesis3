@@ -24,7 +24,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .viewport-canvas {
   display: block;
-  width: 100%;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
   height: 100%;
 }
 </style>

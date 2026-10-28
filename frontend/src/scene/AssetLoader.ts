@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
 export const NATURE_ASSET_URLS = {
   models: {
@@ -22,7 +22,7 @@ export const NATURE_ASSET_URLS = {
   environment: '/assets/environment/kloofendal-partly-cloudy-1k.hdr',
 } as const
 
-type NatureModel = keyof typeof NATURE_ASSET_URLS.models
+export type NatureModel = keyof typeof NATURE_ASSET_URLS.models
 type TerrainTexture = keyof typeof NATURE_ASSET_URLS.terrain
 
 export interface NatureAssets {
@@ -43,7 +43,7 @@ export async function loadNatureAssets(renderer: THREE.WebGLRenderer): Promise<N
   const manager = new THREE.LoadingManager()
   const gltfLoader = new GLTFLoader(manager)
   const textureLoader = new THREE.TextureLoader(manager)
-  const rgbeLoader = new RGBELoader(manager)
+  const hdrLoader = new HDRLoader(manager)
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
 
   const loadModel = (url: string) => loadOptional(
@@ -77,7 +77,7 @@ export async function loadNatureAssets(renderer: THREE.WebGLRenderer): Promise<N
     loadTexture(NATURE_ASSET_URLS.terrain.detailColor, true),
     loadTexture(NATURE_ASSET_URLS.terrain.detailNormal),
     loadTexture(NATURE_ASSET_URLS.terrain.detailRoughness),
-    loadOptional(() => rgbeLoader.loadAsync(NATURE_ASSET_URLS.environment), null),
+    loadOptional(() => hdrLoader.loadAsync(NATURE_ASSET_URLS.environment), null),
   ])
 
   if (environment) environment.mapping = THREE.EquirectangularReflectionMapping

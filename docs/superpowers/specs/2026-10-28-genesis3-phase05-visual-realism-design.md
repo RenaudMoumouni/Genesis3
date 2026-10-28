@@ -57,7 +57,7 @@ Keep the existing water level and plane. Add two scrolling normal-map layers, en
 
 All shipped art assets come from Poly Haven under CC0. Record canonical URL, asset author, source filename, transformation, output filename, and license in `frontend/public/assets/ASSET_LICENSES.md`.
 
-- Tree Small 02: broadleaf source, reduced LOD only.
+- Jacaranda Tree: broadleaf source, reduced LOD only.
 - Fir Sapling Medium: conifer source, reduced LOD only.
 - Grass Medium 01: grass clump source, reduced and instanced.
 - Rock Moss Set 01: rock variations.

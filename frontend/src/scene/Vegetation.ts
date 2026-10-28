@@ -1,136 +1,249 @@
 import * as THREE from 'three'
+import type { NatureAssets, NatureModel } from './AssetLoader'
+import type {
+  VegetationInstance,
+  VegetationLayout,
+  VegetationSpecies,
+} from './VegetationLayout'
 
-const GRASS_COUNT = 6000
-const TREE_COUNT = 300
-const SPREAD = 90
+export type VegetationQualityPreset = 'low' | 'medium' | 'high'
 
-function seededRandom(seed: number): () => number {
-  let s = seed
-  return () => {
-    s = (s * 16807 + 0) % 2147483647
-    return (s - 1) / 2147483646
-  }
+export interface VegetationQuality {
+  density: number
+  treeNearDistance: number
+  treeFarDistance: number
+  grassDistance: number
+  rockDistance: number
 }
 
-function createGrass(heightAt: (x: number, z: number) => number): THREE.InstancedMesh {
-  const shape = new THREE.BufferGeometry()
-  const verts = new Float32Array([
-    -0.05, 0, 0, 0.05, 0, 0, 0, 0.4, 0,
-    0, 0, -0.05, 0, 0, 0.05, 0, 0.4, 0,
-  ])
-  shape.setAttribute('position', new THREE.BufferAttribute(verts, 3))
-  shape.computeVertexNormals()
-
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x3d8b37,
-    roughness: 0.8,
-    side: THREE.DoubleSide,
-  })
-
-  const mesh = new THREE.InstancedMesh(shape, mat, GRASS_COUNT)
-  const dummy = new THREE.Object3D()
-  const color = new THREE.Color()
-  const rand = seededRandom(123)
-
-  for (let i = 0; i < GRASS_COUNT; i++) {
-    const x = (rand() - 0.5) * SPREAD * 2
-    const z = (rand() - 0.5) * SPREAD * 2
-    const y = heightAt(x, z)
-    if (y < -1) { // skip water
-      dummy.position.set(0, -9999, 0)
-    } else {
-      const scale = 0.8 + rand() * 0.8
-      dummy.position.set(x, y, z)
-      dummy.rotation.y = rand() * Math.PI * 2
-      dummy.scale.set(scale, scale + rand() * 0.5, scale)
-    }
-    dummy.updateMatrix()
-    mesh.setMatrixAt(i, dummy.matrix)
-    color.setHSL(0.28 + rand() * 0.08, 0.5 + rand() * 0.3, 0.25 + rand() * 0.15)
-    mesh.setColorAt(i, color)
-  }
-
-  mesh.instanceMatrix.needsUpdate = true
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  mesh.castShadow = true
-  mesh.receiveShadow = true
-  return mesh
+const QUALITY: Record<VegetationQualityPreset, VegetationQuality> = {
+  low: { density: 0.45, treeNearDistance: 25, treeFarDistance: 85, grassDistance: 35, rockDistance: 55 },
+  medium: { density: 0.75, treeNearDistance: 38, treeFarDistance: 120, grassDistance: 55, rockDistance: 80 },
+  high: { density: 1, treeNearDistance: 50, treeFarDistance: 150, grassDistance: 75, rockDistance: 110 },
 }
 
-function createTrees(heightAt: (x: number, z: number) => number): THREE.Group {
-  const group = new THREE.Group()
-  const rand = seededRandom(456)
+export function getVegetationQuality(preset: VegetationQualityPreset): VegetationQuality {
+  return QUALITY[preset]
+}
 
-  // Trunk
-  const trunkGeo = new THREE.CylinderGeometry(0.15, 0.25, 2, 6)
-  trunkGeo.translate(0, 1, 0)
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.9 })
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, TREE_COUNT)
+export type DistanceBucket = 'near' | 'far' | 'hidden'
 
-  // Canopy
-  const canopyGeo = new THREE.SphereGeometry(1.2, 8, 6)
-  canopyGeo.translate(0, 2.8, 0)
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x2d6b30, roughness: 0.8 })
-  const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, TREE_COUNT)
+export function distanceBucket(distance: number, quality: VegetationQuality): DistanceBucket {
+  if (distance < quality.treeNearDistance) return 'near'
+  if (distance < quality.treeFarDistance) return 'far'
+  return 'hidden'
+}
 
-  const dummy = new THREE.Object3D()
-  const color = new THREE.Color()
+export function selectAssetKey(
+  species: VegetationSpecies,
+  level: 'near' | 'far',
+  models: NatureAssets['models'],
+): NatureModel | null {
+  if (species === 'grass') return models.grass ? 'grass' : null
+  if (species === 'rock') return models.rocks ? 'rocks' : null
+  const preferred = `${species}${level === 'near' ? 'Near' : 'Far'}` as NatureModel
+  const fallback = `${species}${level === 'near' ? 'Far' : 'Near'}` as NatureModel
+  if (models[preferred]) return preferred
+  if (models[fallback]) return fallback
+  return null
+}
 
-  for (let i = 0; i < TREE_COUNT; i++) {
-    const x = (rand() - 0.5) * SPREAD * 2
-    const z = (rand() - 0.5) * SPREAD * 2
-    const y = heightAt(x, z)
-    if (y < 0) {
-      dummy.position.set(0, -9999, 0)
-    } else {
-      const s = 0.7 + rand() * 0.8
-      dummy.position.set(x, y, z)
-      dummy.rotation.y = rand() * Math.PI * 2
-      dummy.scale.set(s, s + rand() * 0.4, s)
-    }
-    dummy.updateMatrix()
-    trunks.setMatrixAt(i, dummy.matrix)
-    canopies.setMatrixAt(i, dummy.matrix)
-    color.setHSL(0.28 + rand() * 0.1, 0.4 + rand() * 0.3, 0.2 + rand() * 0.15)
-    canopies.setColorAt(i, color)
-  }
-
-  trunks.instanceMatrix.needsUpdate = true
-  canopies.instanceMatrix.needsUpdate = true
-  if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true
-
-  trunks.castShadow = true
-  canopies.castShadow = true
-  canopies.receiveShadow = true
-
-  group.add(trunks)
-  group.add(canopies)
-  return group
+interface InstancePool {
+  mesh: THREE.InstancedMesh
 }
 
 export interface VegetationResult {
   group: THREE.Group
+  update: (camera: THREE.Camera) => void
   dispose: () => void
 }
 
-export function createVegetation(heightAt: (x: number, z: number) => number): VegetationResult {
+export function createVegetation(
+  layout: VegetationLayout,
+  suppliedModels: NatureAssets['models'] | null,
+  preset: VegetationQualityPreset = 'medium',
+): VegetationResult {
+  const quality = QUALITY[preset]
   const group = new THREE.Group()
-  const grass = createGrass(heightAt)
-  const trees = createTrees(heightAt)
-  group.add(grass)
-  group.add(trees)
+  const ownedFallbacks: THREE.Group[] = []
+  const models = suppliedModels ? { ...suppliedModels } : emptyModels()
+  installFallbacks(models, ownedFallbacks)
+
+  const treeInstances = layout.trees.slice(0, Math.ceil(layout.trees.length * quality.density))
+  const grassInstances = layout.grass.slice(0, Math.ceil(layout.grass.length * quality.density))
+  const rockInstances = layout.rocks.slice(0, Math.ceil(layout.rocks.length * quality.density))
+  const broadleafCount = treeInstances.filter((item) => item.species === 'broadleaf').length
+  const coniferCount = treeInstances.length - broadleafCount
+
+  const pools = {
+    broadleafNear: createPools(models[selectAssetKey('broadleaf', 'near', models)!]!, broadleafCount, true),
+    broadleafFar: createPools(models[selectAssetKey('broadleaf', 'far', models)!]!, broadleafCount, false),
+    coniferNear: createPools(models[selectAssetKey('conifer', 'near', models)!]!, coniferCount, true),
+    coniferFar: createPools(models[selectAssetKey('conifer', 'far', models)!]!, coniferCount, false),
+    grass: createPools(models.grass!, grassInstances.length, false, true),
+    rocks: createPools(models.rocks!, rockInstances.length, false),
+  }
+  for (const list of Object.values(pools)) for (const pool of list) group.add(pool.mesh)
+
+  const dummy = new THREE.Object3D()
+  const counts = new Map<THREE.InstancedMesh, number>()
+  const lastCameraPosition = new THREE.Vector3(Number.POSITIVE_INFINITY, 0, 0)
+
+  function place(
+    item: VegetationInstance,
+    list: InstancePool[],
+    index: number,
+    scaleMultiplier = 1,
+  ) {
+    if (!list.length) return
+    const pool = list[index % list.length]
+    const count = counts.get(pool.mesh) ?? 0
+    dummy.position.set(item.x, item.y, item.z)
+    dummy.rotation.set(0, item.rotationY, 0)
+    dummy.scale.setScalar(item.scale * scaleMultiplier)
+    dummy.updateMatrix()
+    pool.mesh.setMatrixAt(count, dummy.matrix)
+    counts.set(pool.mesh, count + 1)
+  }
+
+  function update(camera: THREE.Camera) {
+    if (lastCameraPosition.distanceToSquared(camera.position) < 16) return
+    lastCameraPosition.copy(camera.position)
+    counts.clear()
+
+    treeInstances.forEach((item, index) => {
+      const distance = Math.hypot(camera.position.x - item.x, camera.position.z - item.z)
+      const level = distanceBucket(distance, quality)
+      if (level === 'hidden') return
+      const list = item.species === 'broadleaf'
+        ? pools[level === 'near' ? 'broadleafNear' : 'broadleafFar']
+        : pools[level === 'near' ? 'coniferNear' : 'coniferFar']
+      const scale = item.species === 'broadleaf'
+        ? 0.5
+        : 1.1
+      place(item, list, index, scale)
+    })
+    grassInstances.forEach((item, index) => {
+      if (Math.hypot(camera.position.x - item.x, camera.position.z - item.z) < quality.grassDistance) {
+        place(item, pools.grass, index, 5)
+      }
+    })
+    rockInstances.forEach((item, index) => {
+      if (Math.hypot(camera.position.x - item.x, camera.position.z - item.z) < quality.rockDistance) {
+        place(item, pools.rocks, index, 0.65)
+      }
+    })
+
+    for (const list of Object.values(pools)) {
+      for (const pool of list) {
+        pool.mesh.count = counts.get(pool.mesh) ?? 0
+        pool.mesh.instanceMatrix.needsUpdate = true
+      }
+    }
+  }
 
   return {
     group,
+    update,
     dispose() {
-      grass.geometry.dispose()
-      ;(grass.material as THREE.Material).dispose()
-      trees.traverse((child) => {
-        if (child instanceof THREE.InstancedMesh) {
-          child.geometry.dispose()
-          ;(child.material as THREE.Material).dispose()
-        }
-      })
+      group.clear()
+      for (const fallback of ownedFallbacks) {
+        fallback.traverse((object) => {
+          if (!(object instanceof THREE.Mesh)) return
+          object.geometry.dispose()
+          const materials = Array.isArray(object.material) ? object.material : [object.material]
+          materials.forEach((material) => material.dispose())
+        })
+      }
     },
   }
+}
+
+function createPools(
+  source: THREE.Group,
+  capacity: number,
+  castShadow: boolean,
+  doubleSided = false,
+): InstancePool[] {
+  const variants: THREE.Mesh[] = []
+  source.traverse((object) => {
+    if (object instanceof THREE.Mesh) variants.push(object)
+  })
+  return variants.map((sourceMesh) => {
+    const materials = Array.isArray(sourceMesh.material) ? sourceMesh.material : [sourceMesh.material]
+    for (const material of materials) {
+      if (doubleSided) material.side = THREE.DoubleSide
+      if (/leaves|twigs|grass/i.test(material.name)) {
+        material.alphaTest = 0.25
+        material.transparent = true
+        material.depthWrite = false
+      } else {
+        material.depthWrite = true
+      }
+    }
+    const mesh = new THREE.InstancedMesh(sourceMesh.geometry, sourceMesh.material, capacity)
+    mesh.count = 0
+    mesh.castShadow = castShadow
+    mesh.receiveShadow = true
+    mesh.frustumCulled = false
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    return { mesh }
+  })
+}
+
+function emptyModels(): NatureAssets['models'] {
+  return {
+    broadleafNear: null,
+    broadleafFar: null,
+    coniferNear: null,
+    coniferFar: null,
+    grass: null,
+    rocks: null,
+  }
+}
+
+function installFallbacks(models: NatureAssets['models'], owned: THREE.Group[]) {
+  const ensure = (key: NatureModel, species: VegetationSpecies) => {
+    if (models[key]) return
+    const fallback = createFallback(species)
+    models[key] = fallback
+    owned.push(fallback)
+  }
+  if (!models.broadleafNear && !models.broadleafFar) {
+    const fallback = createFallback('broadleaf')
+    models.broadleafNear = models.broadleafFar = fallback
+    owned.push(fallback)
+  }
+  if (!models.coniferNear && !models.coniferFar) {
+    const fallback = createFallback('conifer')
+    models.coniferNear = models.coniferFar = fallback
+    owned.push(fallback)
+  }
+  ensure('grass', 'grass')
+  ensure('rocks', 'rock')
+}
+
+function createFallback(species: VegetationSpecies): THREE.Group {
+  const group = new THREE.Group()
+  let geometry: THREE.BufferGeometry
+  let material: THREE.Material
+  if (species === 'grass') {
+    geometry = new THREE.ConeGeometry(0.16, 0.6, 3)
+    geometry.translate(0, 0.3, 0)
+    material = new THREE.MeshStandardMaterial({ color: 0x3f7135 })
+  } else if (species === 'rock') {
+    geometry = new THREE.DodecahedronGeometry(0.7, 0)
+    geometry.scale(1.2, 0.65, 1)
+    material = new THREE.MeshStandardMaterial({ color: 0x6d7165, roughness: 1 })
+  } else if (species === 'conifer') {
+    geometry = new THREE.ConeGeometry(1.1, 4.5, 8)
+    geometry.translate(0, 2.25, 0)
+    material = new THREE.MeshStandardMaterial({ color: 0x285637, roughness: 0.9 })
+  } else {
+    geometry = new THREE.IcosahedronGeometry(1.8, 1)
+    geometry.translate(0, 3, 0)
+    material = new THREE.MeshStandardMaterial({ color: 0x35663b, roughness: 0.9 })
+  }
+  group.add(new THREE.Mesh(geometry, material))
+  return group
 }

@@ -30,7 +30,7 @@ export function createProceduralVegetationLayout(
   seed: number,
 ): VegetationLayout {
   const random = seededRandom(seed)
-  const clusters = Array.from({ length: 18 }, () => ({
+  const clusters = Array.from({ length: 8 }, () => ({
     x: (random() - 0.5) * SPREAD * 2,
     z: (random() - 0.5) * SPREAD * 2,
   }))
@@ -38,22 +38,22 @@ export function createProceduralVegetationLayout(
   const grass: VegetationInstance[] = []
   const rocks: VegetationInstance[] = []
 
-  fillInstances(trees, 220, 3000, () => {
-    const point = clusteredPoint(clusters, 24, random)
+  fillInstances(trees, 160, 4000, () => {
+    const point = clusteredPoint(clusters, 16, random)
     if (!eligiblePlant(point.x, point.z, terrain, TREE_SLOPE_LIMIT)) return null
     if (trees.some((tree) => Math.hypot(tree.x - point.x, tree.z - point.z) < TREE_MIN_DISTANCE)) {
       return null
     }
-    return makeInstance(random() < 0.72 ? 'broadleaf' : 'conifer', point, terrain, random, 0.7, 1.35)
+    return makeInstance(random() < 0.94 ? 'broadleaf' : 'conifer', point, terrain, random, 0.7, 1.35)
   })
 
-  fillInstances(grass, 2400, 6000, () => {
-    const point = clusteredPoint(clusters, 34, random)
+  fillInstances(grass, 1200, 4000, () => {
+    const point = clusteredPoint(clusters, 26, random)
     if (!eligiblePlant(point.x, point.z, terrain, TREE_SLOPE_LIMIT)) return null
     return makeInstance('grass', point, terrain, random, 0.65, 1.4)
   })
 
-  fillInstances(rocks, 90, 600, () => {
+  fillInstances(rocks, 60, 600, () => {
     const point = uniformPoint(random)
     const y = terrain.heightAt(point.x, point.z)
     if (y <= terrain.waterLevel + 0.05 || terrain.slopeAt(point.x, point.z) > 0.9) return null
