@@ -1,12 +1,46 @@
 import { describe, expect, it } from 'vitest'
-import { classifyTerrainColor, heightAt, slopeAt, terrainColorAt } from './Terrain'
+import {
+  baseHeightAt,
+  classifyTerrainColor,
+  createTerrainGeometry,
+  heightAt,
+  slopeAt,
+  terrainColorAt,
+} from './Terrain'
+import { WATER_BODIES } from './WaterBodies'
 
 describe('terrain surface', () => {
-  it('preserves the Phase 0 height field', () => {
-    expect(heightAt(0, 0)).toBeCloseTo(4.909239259093738, 10)
+  it('preserves the Phase 0 height field outside water banks', () => {
+    expect(baseHeightAt(0, 0)).toBeCloseTo(4.909239259093738, 10)
+    expect(heightAt(0, 0)).toBe(baseHeightAt(0, 0))
     expect(heightAt(-37.5, 21)).toBeCloseTo(2.6054493139597827, 10)
     expect(heightAt(82, -64)).toBeCloseTo(6.230703633071956, 10)
     expect(slopeAt(0, 0)).toBeCloseTo(0.01568786397360216, 10)
+  })
+
+  it('carves every basin below its water surface without raising terrain', () => {
+    for (const body of WATER_BODIES) {
+      const [x, z] = body.contour.reduce(
+        (sum, point) => [sum[0] + point[0] / body.contour.length, sum[1] + point[1] / body.contour.length],
+        [0, 0],
+      )
+      expect(heightAt(x, z)).toBeLessThanOrEqual(body.surfaceElevationM - body.maxDepthM)
+      for (const [edgeX, edgeZ] of body.contour) {
+        expect(heightAt(edgeX, edgeZ)).toBeLessThan(body.surfaceElevationM)
+        expect(heightAt(edgeX, edgeZ)).toBeLessThanOrEqual(baseHeightAt(edgeX, edgeZ))
+      }
+    }
+  })
+
+  it('creates a progressive outer bank for the main lake', () => {
+    const contour = heightAt(-72, -43)
+    const middleBank = heightAt(-75.5, -43)
+    const outerBank = heightAt(-79, -43)
+
+    expect(contour).toBeLessThan(middleBank)
+    expect(middleBank).toBeLessThan(outerBank)
+    expect(outerBank).toBe(baseHeightAt(-79, -43))
+    expect(heightAt(-75.5, -43)).toBe(heightAt(-75.5, -43))
   })
 
   it('classifies damp ground, meadow, and steep rock consistently', () => {
@@ -14,5 +48,36 @@ describe('terrain surface', () => {
     expect(classifyTerrainColor(4, 0.1)).toBe(0x526b3c)
     expect(classifyTerrainColor(4, 0.8)).toBe(0x6a6557)
     expect(terrainColorAt(12, -8)).toBe(terrainColorAt(12, -8))
+  })
+})
+
+describe('adaptive terrain geometry', () => {
+  it('refines shore coordinates without cracks or excessive global triangles', () => {
+    const geometry = createTerrainGeometry()
+    const position = geometry.getAttribute('position')
+    const normal = geometry.getAttribute('normal')
+    const uv = geometry.getAttribute('uv')
+    const lakeX = new Set<number>()
+    let allFinite = true
+
+    for (let index = 0; index < position.count; index++) {
+      allFinite &&= Number.isFinite(position.getX(index))
+        && Number.isFinite(position.getY(index))
+        && Number.isFinite(position.getZ(index))
+        && Number.isFinite(normal.getX(index))
+        && Number.isFinite(uv.getX(index))
+      if (position.getZ(index) === -43 && position.getX(index) >= -79 && position.getX(index) <= -18) {
+        lakeX.add(position.getX(index))
+      }
+    }
+
+    expect(allFinite).toBe(true)
+    const sortedX = [...lakeX].sort((a, b) => a - b)
+    expect(sortedX.length).toBeGreaterThan(100)
+    expect(Math.max(...sortedX.slice(1).map((x, index) => x - sortedX[index])))
+      .toBeLessThanOrEqual(0.5)
+    expect(geometry.index).not.toBeNull()
+    expect(geometry.index!.count / 3).toBeLessThanOrEqual(250_000)
+    geometry.dispose()
   })
 })

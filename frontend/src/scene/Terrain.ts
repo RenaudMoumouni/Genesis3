@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { NatureAssets } from './AssetLoader'
+import { signedDistanceToContour, WATER_BODIES } from './WaterBodies'
 
 // Simple 2D value noise — good enough for rolling hills, no deps
 function hash(x: number, z: number): number {
@@ -35,10 +36,25 @@ const TERRAIN_SIZE = 200
 const SEGMENTS = 128
 const HEIGHT_SCALE = 15
 
-export function heightAt(x: number, z: number): number {
+export function baseHeightAt(x: number, z: number): number {
   const nx = (x + TERRAIN_SIZE / 2) / TERRAIN_SIZE * 4
   const nz = (z + TERRAIN_SIZE / 2) / TERRAIN_SIZE * 4
   return fbm(nx, nz) * HEIGHT_SCALE - HEIGHT_SCALE * 0.3
+}
+
+export function heightAt(x: number, z: number): number {
+  const base = baseHeightAt(x, z)
+  let height = base
+  for (const body of WATER_BODIES) {
+    const distance = signedDistanceToContour(x, z, body.contour)
+    if (distance > body.shore.outerWidthM) continue
+    const shelf = body.surfaceElevationM - 0.12
+    const carved = distance >= 0
+      ? THREE.MathUtils.lerp(shelf, base, smoothstep(distance / body.shore.outerWidthM))
+      : shelf - body.maxDepthM * smoothstep(-distance / body.shore.innerWidthM)
+    height = Math.min(height, carved)
+  }
+  return height
 }
 
 export function slopeAt(x: number, z: number): number {
@@ -69,18 +85,41 @@ export interface TerrainResult {
   dispose: () => void
 }
 
+export function createTerrainGeometry(): THREE.BufferGeometry {
+  const xs = terrainCoordinates(0)
+  const zs = terrainCoordinates(1)
+  const positions: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+
+  for (const z of zs) {
+    for (const x of xs) {
+      positions.push(x, heightAt(x, z), z)
+      uvs.push((x + TERRAIN_SIZE / 2) / TERRAIN_SIZE, (z + TERRAIN_SIZE / 2) / TERRAIN_SIZE)
+    }
+  }
+  for (let z = 0; z < zs.length - 1; z++) {
+    for (let x = 0; x < xs.length - 1; x++) {
+      const a = z * xs.length + x
+      const b = a + 1
+      const c = a + xs.length
+      const d = c + 1
+      indices.push(a, c, b, b, c, d)
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
 export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult {
-  const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, SEGMENTS, SEGMENTS)
-  geo.rotateX(-Math.PI / 2)
+  const geo = createTerrainGeometry()
 
   const pos = geo.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const z = pos.getZ(i)
-    pos.setY(i, heightAt(x, z))
-  }
-  geo.computeVertexNormals()
-
   const colors = new Float32Array(pos.count * 3)
   const color = new THREE.Color()
   for (let i = 0; i < pos.count; i++) {
@@ -114,4 +153,31 @@ export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult
       mat.dispose()
     },
   }
+}
+
+function terrainCoordinates(axis: 0 | 1): number[] {
+  const coordinates = new Set<number>()
+  for (let index = 0; index <= SEGMENTS; index++) {
+    coordinates.add(roundCoordinate(-TERRAIN_SIZE / 2 + index * TERRAIN_SIZE / SEGMENTS))
+  }
+  for (const body of WATER_BODIES) {
+    const values = body.contour.map((point) => point[axis])
+    const minimum = Math.min(...values) - body.shore.outerWidthM
+    const maximum = Math.max(...values) + body.shore.outerWidthM
+    for (let value = Math.ceil(minimum * 2) / 2; value <= maximum; value += 0.5) {
+      coordinates.add(roundCoordinate(value))
+    }
+    coordinates.add(roundCoordinate(minimum))
+    coordinates.add(roundCoordinate(maximum))
+  }
+  return [...coordinates].sort((a, b) => a - b)
+}
+
+function smoothstep(value: number): number {
+  const t = THREE.MathUtils.clamp(value, 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+function roundCoordinate(value: number): number {
+  return Math.round(value * 1_000_000) / 1_000_000
 }
