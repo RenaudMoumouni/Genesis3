@@ -3,6 +3,7 @@ import * as THREE from 'three'
 export interface SkyResult {
   light: THREE.DirectionalLight
   ambientLight: THREE.HemisphereLight
+  setEnvironment: (environment: THREE.Texture) => void
   dispose: () => void
 }
 
@@ -29,9 +30,17 @@ export function createSky(scene: THREE.Scene): SkyResult {
   return {
     light: dir,
     ambientLight: hemi,
+    setEnvironment(environment) {
+      scene.environment = environment
+      scene.background = environment
+      scene.backgroundBlurriness = 0.08
+      scene.environmentIntensity = 0.7
+    },
     dispose() {
       scene.remove(hemi)
       scene.remove(dir)
+      scene.environment = null
+      scene.background = null
       dir.shadow.map?.dispose()
     },
   }

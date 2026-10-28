@@ -4,6 +4,11 @@ import { createTerrain, type TerrainResult } from './Terrain'
 import { createVegetation, type VegetationResult } from './Vegetation'
 import { createWater, type WaterResult } from './Water'
 import { createCameraController, type CameraControllerResult } from './CameraController'
+import {
+  disposeNatureAssets,
+  loadNatureAssets,
+  type NatureAssets,
+} from './AssetLoader'
 
 export type QualityPreset = 'low' | 'medium' | 'high'
 
@@ -27,6 +32,7 @@ export class SceneManager {
   private terrain: TerrainResult
   private vegetation: VegetationResult
   private water: WaterResult
+  private assets: NatureAssets | null = null
   private rafId: number = 0
   private disposed = false
 
@@ -55,10 +61,22 @@ export class SceneManager {
     this.water = createWater()
     this.scene.add(this.water.mesh)
 
+    void this.installAssets()
+
     this._onResize = this._onResize.bind(this)
     window.addEventListener('resize', this._onResize)
 
     this.animate()
+  }
+
+  private async installAssets() {
+    const assets = await loadNatureAssets(this.renderer)
+    if (this.disposed) {
+      disposeNatureAssets(assets)
+      return
+    }
+    this.assets = assets
+    if (assets.environment) this.sky.setEnvironment(assets.environment)
   }
 
   private _onResize() {
@@ -86,6 +104,7 @@ export class SceneManager {
     this.terrain.dispose()
     this.vegetation.dispose()
     this.water.dispose()
+    if (this.assets) disposeNatureAssets(this.assets)
     this.renderer.dispose()
   }
 }
