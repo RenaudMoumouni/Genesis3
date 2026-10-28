@@ -21,6 +21,11 @@ export type RenderCategory = 'terrain' | 'trees' | 'grass' | 'rocks' | 'water'
 
 export type RenderTriangleBreakdown = Record<RenderCategory, number> & { total: number }
 
+export function qualityPresetFromSearch(search: string): QualityPreset {
+  const quality = new URLSearchParams(search).get('quality')
+  return quality === 'low' || quality === 'high' ? quality : 'medium'
+}
+
 interface QualitySettings {
   shadowMapSize: number
   pixelRatioMax: number

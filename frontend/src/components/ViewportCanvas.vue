@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { SceneManager } from '../scene/SceneManager'
+import { qualityPresetFromSearch, SceneManager } from '../scene/SceneManager'
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 let scene: SceneManager | null = null
 
 onMounted(() => {
   if (canvasRef.value) {
-    scene = new SceneManager(canvasRef.value, 'medium')
+    scene = new SceneManager(canvasRef.value, qualityPresetFromSearch(window.location.search))
   }
 })
 
