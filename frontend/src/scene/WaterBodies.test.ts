@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   WATER_BODIES,
   distanceToNearestWater,
+  distanceToDryShore,
   isAquaticAt,
   pointInPolygon,
   signedDistanceToContour,
@@ -53,6 +54,14 @@ describe('canonical water geography', () => {
     }
     expect(isAquaticAt(0, 0)).toBe(false)
     expect(distanceToNearestWater(0, 0)).toBeGreaterThan(10)
+  })
+
+  it('measures vegetation clearance from the canonical outer shore', () => {
+    const body = WATER_BODIES[0]
+    const [x, z] = body.contour[0]
+
+    expect(distanceToDryShore(x, z)).toBeCloseTo(-body.shore.outerWidthM)
+    expect(distanceToDryShore(0, 0)).toBeGreaterThan(0)
   })
 })
 

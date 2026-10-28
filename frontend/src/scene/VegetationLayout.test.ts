@@ -8,7 +8,8 @@ import {
 const flatTerrain: TerrainSampler = {
   heightAt: () => 2,
   slopeAt: () => 0.05,
-  waterLevel: -1.5,
+  isAquaticAt: () => false,
+  distanceToWater: () => 10,
 }
 
 describe('createProceduralVegetationLayout', () => {
@@ -22,11 +23,12 @@ describe('createProceduralVegetationLayout', () => {
       .not.toEqual(createProceduralVegetationLayout(flatTerrain, 43))
   })
 
-  it('keeps plants above water and off steep slopes', () => {
+  it('keeps plants out of canonical water shores and off steep slopes', () => {
     const terrain: TerrainSampler = {
-      heightAt: (x) => x < 0 ? -2 : 2,
+      heightAt: () => 2,
       slopeAt: (_x, z) => z < 0 ? 0.9 : 0.05,
-      waterLevel: -1.5,
+      isAquaticAt: (x) => x < 0,
+      distanceToWater: (x) => x,
     }
 
     const layout = createProceduralVegetationLayout(terrain, 42)
@@ -34,8 +36,22 @@ describe('createProceduralVegetationLayout', () => {
 
     expect(plants.length).toBeGreaterThan(0)
     expect(plants.every(({ x, y, z }) => (
-      y > terrain.waterLevel && terrain.slopeAt(x, z) <= 0.45
+      y === terrain.heightAt(x, z)
+      && !terrain.isAquaticAt(x, z)
+      && terrain.distanceToWater(x, z) > 0
+      && terrain.slopeAt(x, z) <= 0.45
     ))).toBe(true)
+  })
+
+  it('keeps trees beyond the outer bank while allowing grass near dry shores', () => {
+    const terrain: TerrainSampler = {
+      ...flatTerrain,
+      distanceToWater: (x) => Math.abs(x),
+    }
+    const layout = createProceduralVegetationLayout(terrain, 42)
+
+    expect(layout.trees.every(({ x, z }) => terrain.distanceToWater(x, z) >= 1)).toBe(true)
+    expect(layout.grass.every(({ x, z }) => terrain.distanceToWater(x, z) >= 0.2)).toBe(true)
   })
 
   it('keeps tree trunks at least three metres apart', () => {
@@ -49,7 +65,8 @@ describe('createProceduralVegetationLayout', () => {
     const submerged: TerrainSampler = {
       heightAt: () => -2,
       slopeAt: () => 0,
-      waterLevel: -1.5,
+      isAquaticAt: () => true,
+      distanceToWater: () => -1,
     }
 
     expect(createProceduralVegetationLayout(submerged, 42)).toEqual({

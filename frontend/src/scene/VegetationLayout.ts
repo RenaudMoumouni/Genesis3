@@ -3,7 +3,8 @@ export type VegetationSpecies = 'broadleaf' | 'conifer' | 'grass' | 'rock'
 export interface TerrainSampler {
   heightAt: (x: number, z: number) => number
   slopeAt: (x: number, z: number) => number
-  waterLevel: number
+  isAquaticAt: (x: number, z: number) => boolean
+  distanceToWater: (x: number, z: number) => number
 }
 
 export interface VegetationInstance {
@@ -40,7 +41,7 @@ export function createProceduralVegetationLayout(
 
   fillInstances(trees, 160, 4000, () => {
     const point = clusteredPoint(clusters, 16, random)
-    if (!eligiblePlant(point.x, point.z, terrain, TREE_SLOPE_LIMIT)) return null
+    if (!eligiblePlant(point.x, point.z, terrain, TREE_SLOPE_LIMIT, 1)) return null
     if (trees.some((tree) => Math.hypot(tree.x - point.x, tree.z - point.z) < TREE_MIN_DISTANCE)) {
       return null
     }
@@ -49,14 +50,15 @@ export function createProceduralVegetationLayout(
 
   fillInstances(grass, 1200, 4000, () => {
     const point = clusteredPoint(clusters, 26, random)
-    if (!eligiblePlant(point.x, point.z, terrain, TREE_SLOPE_LIMIT)) return null
+    if (!eligiblePlant(point.x, point.z, terrain, TREE_SLOPE_LIMIT, 0.2)) return null
     return makeInstance('grass', point, terrain, random, 0.65, 1.4)
   })
 
   fillInstances(rocks, 60, 600, () => {
     const point = uniformPoint(random)
-    const y = terrain.heightAt(point.x, point.z)
-    if (y <= terrain.waterLevel + 0.05 || terrain.slopeAt(point.x, point.z) > 0.9) return null
+    if (terrain.isAquaticAt(point.x, point.z)
+      || terrain.distanceToWater(point.x, point.z) < 0
+      || terrain.slopeAt(point.x, point.z) > 0.9) return null
     return makeInstance('rock', point, terrain, random, 0.45, 1.25)
   })
 
@@ -75,8 +77,15 @@ function fillInstances(
   }
 }
 
-function eligiblePlant(x: number, z: number, terrain: TerrainSampler, slopeLimit: number) {
-  return terrain.heightAt(x, z) > terrain.waterLevel + 0.15
+function eligiblePlant(
+  x: number,
+  z: number,
+  terrain: TerrainSampler,
+  slopeLimit: number,
+  shoreClearance: number,
+) {
+  return !terrain.isAquaticAt(x, z)
+    && terrain.distanceToWater(x, z) >= shoreClearance
     && terrain.slopeAt(x, z) <= slopeLimit
 }
 

@@ -14,6 +14,7 @@ import {
   type VegetationLayout,
 } from './VegetationLayout'
 import { PerformanceMonitor } from './PerformanceMonitor'
+import { distanceToDryShore, isAquaticAt } from './WaterBodies'
 
 export type QualityPreset = 'low' | 'medium' | 'high'
 
@@ -99,7 +100,8 @@ export class SceneManager {
     this.layout = createProceduralVegetationLayout({
       heightAt: this.terrain.heightAt,
       slopeAt: this.terrain.slopeAt,
-      waterLevel: -1.5,
+      isAquaticAt,
+      distanceToWater: distanceToDryShore,
     }, 456)
     this.vegetation = createVegetation(this.layout, null, quality)
     this.scene.add(this.vegetation.group)

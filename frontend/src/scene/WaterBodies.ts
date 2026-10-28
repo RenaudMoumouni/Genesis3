@@ -127,6 +127,12 @@ export function distanceToNearestWater(x: number, z: number): number {
   )))
 }
 
+export function distanceToDryShore(x: number, z: number): number {
+  return Math.min(...WATER_BODIES.map(
+    (body) => signedDistanceToContour(x, z, body.contour) - body.shore.outerWidthM,
+  ))
+}
+
 function validateBody(value: unknown, index: number): WaterBody {
   if (!isRecord(value)) throw new Error(`Invalid water body at index ${index}`)
   if (typeof value.id !== 'string' || !value.id) throw new Error('Water body id is required')
