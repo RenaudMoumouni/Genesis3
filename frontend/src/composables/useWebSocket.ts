@@ -3,7 +3,7 @@ import { useSimulationStore } from '../stores/simulation'
 import { useConnectionStore } from '../stores/connection'
 import type { WorldStateMsg, CommandMsg } from '../protocol/messages'
 
-const WS_URL = `ws://${window.location.hostname || 'localhost'}:8000/ws`
+const WS_URL = `ws://${window.location.hostname || 'localhost'}:8001/ws`
 
 let socket: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
