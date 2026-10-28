@@ -105,7 +105,7 @@ export class SceneManager {
     this.scene.add(this.vegetation.group)
 
     this.water = createWater()
-    this.scene.add(this.water.mesh)
+    this.scene.add(this.water.group)
 
     void this.installAssets()
 
@@ -127,14 +127,14 @@ export class SceneManager {
     const terrain = createTerrain(assets.terrain)
     const water = createWater(assets.terrain.detailNormal)
     const vegetation = createVegetation(this.layout, assets.models, this.quality)
-    this.scene.remove(this.terrain.mesh, this.water.mesh, this.vegetation.group)
+    this.scene.remove(this.terrain.mesh, this.water.group, this.vegetation.group)
     this.terrain.dispose()
     this.water.dispose()
     this.vegetation.dispose()
     this.terrain = terrain
     this.water = water
     this.vegetation = vegetation
-    this.scene.add(terrain.mesh, water.mesh, vegetation.group)
+    this.scene.add(terrain.mesh, water.group, vegetation.group)
   }
 
   private _onResize() {

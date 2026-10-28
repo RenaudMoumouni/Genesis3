@@ -1,17 +1,13 @@
 import * as THREE from 'three'
-
-const WATER_LEVEL = -1.5
+import { WATER_BODIES } from './WaterBodies'
 
 export interface WaterResult {
-  mesh: THREE.Mesh
+  group: THREE.Group
   update: (deltaSeconds: number) => void
   dispose: () => void
 }
 
 export function createWater(normalSource?: THREE.Texture | null): WaterResult {
-  const geo = new THREE.PlaneGeometry(200, 200, 32, 32)
-  geo.rotateX(-Math.PI / 2)
-
   const normalMap = normalSource?.clone() ?? null
   const clearcoatNormalMap = normalSource?.clone() ?? null
   for (const texture of [normalMap, clearcoatNormalMap]) {
@@ -35,14 +31,27 @@ export function createWater(normalSource?: THREE.Texture | null): WaterResult {
     clearcoatNormalMap,
     clearcoatNormalScale: new THREE.Vector2(0.12, 0.12),
     depthWrite: false,
+    envMapIntensity: 0.9,
   })
 
-  const mesh = new THREE.Mesh(geo, mat)
-  mesh.position.y = WATER_LEVEL
-  mesh.receiveShadow = true
+  const group = new THREE.Group()
+  group.name = 'water-bodies'
+  group.userData.renderCategory = 'water'
+  const geometries: THREE.ShapeGeometry[] = []
+  for (const body of WATER_BODIES) {
+    const points = body.contour.map(([x, z]) => new THREE.Vector2(x, -z))
+    const geo = new THREE.ShapeGeometry(new THREE.Shape(points))
+    geo.rotateX(-Math.PI / 2)
+    const mesh = new THREE.Mesh(geo, mat)
+    mesh.name = `water:${body.id}`
+    mesh.position.y = body.surfaceElevationM
+    mesh.userData.renderCategory = 'water'
+    group.add(mesh)
+    geometries.push(geo)
+  }
 
   return {
-    mesh,
+    group,
     update(deltaSeconds) {
       if (normalMap) {
         normalMap.offset.x = (normalMap.offset.x + deltaSeconds * 0.008) % 1
@@ -54,7 +63,8 @@ export function createWater(normalSource?: THREE.Texture | null): WaterResult {
       }
     },
     dispose() {
-      geo.dispose()
+      group.clear()
+      geometries.forEach((geometry) => geometry.dispose())
       mat.dispose()
       normalMap?.dispose()
       clearcoatNormalMap?.dispose()
