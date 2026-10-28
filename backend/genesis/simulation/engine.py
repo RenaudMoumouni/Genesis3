@@ -1,0 +1,90 @@
+import threading
+import time
+from queue import Queue, Empty
+from typing import Any
+
+from genesis.simulation.world import WorldState
+
+
+class SimulationEngine:
+    def __init__(self, seed: int, tick_rate: float = 20.0):
+        self.world = WorldState(seed=seed, tick_rate=tick_rate)
+        self.tick_rate = tick_rate
+        self._speed = 1.0
+        self._paused = False
+        self._running = False
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+        self._command_queue: Queue[tuple[str, Any]] = Queue()
+        self._stop_event = threading.Event()
+
+    @property
+    def speed(self) -> float:
+        return self._speed
+
+    @property
+    def paused(self) -> bool:
+        return self._paused
+
+    @property
+    def running(self) -> bool:
+        return self._running
+
+    def enqueue(self, action: str, value: Any = None) -> None:
+        self._command_queue.put((action, value))
+        if not self._running:
+            self._process_commands()
+
+    def _process_commands(self) -> None:
+        while True:
+            try:
+                action, value = self._command_queue.get_nowait()
+            except Empty:
+                break
+            if action == "pause":
+                self._paused = True
+            elif action == "resume":
+                self._paused = False
+            elif action == "set_speed":
+                self._speed = max(0.1, float(value))
+
+    def start(self) -> None:
+        if self._running:
+            return
+        self._running = True
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._run_loop, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        if not self._running:
+            return
+        self._running = False
+        self._stop_event.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=2.0)
+        self._thread = None
+
+    def _run_loop(self) -> None:
+        while not self._stop_event.is_set():
+            self._process_commands()
+            if self._paused:
+                self._stop_event.wait(timeout=0.01)
+                continue
+            with self._lock:
+                self.world.tick()
+            interval = 1.0 / (self.tick_rate * self._speed)
+            self._stop_event.wait(timeout=interval)
+
+    def get_state(self) -> dict:
+        with self._lock:
+            state = self.world.to_dict()
+        state["speed"] = self._speed
+        state["paused"] = self._paused
+        return state
+
+    def load_state(self, data: dict) -> None:
+        with self._lock:
+            self.world = WorldState.from_dict(data)
+        self._speed = data.get("speed", 1.0)
+        self._paused = data.get("paused", False)
