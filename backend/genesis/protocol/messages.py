@@ -1,5 +1,7 @@
+import math
 from typing import Literal, Optional
-from pydantic import BaseModel
+
+from pydantic import BaseModel, model_validator
 
 PROTOCOL_VERSION = 1
 
@@ -18,6 +20,14 @@ class CommandMsg(BaseModel):
     protocol: int = PROTOCOL_VERSION
     action: Literal["pause", "resume", "set_speed"]
     value: Optional[float] = None
+
+    @model_validator(mode="after")
+    def validate_speed(self):
+        if self.action == "set_speed" and (
+            self.value is None or not math.isfinite(self.value) or self.value <= 0
+        ):
+            raise ValueError("set_speed requires a finite positive value")
+        return self
 
 
 class ErrorMsg(BaseModel):

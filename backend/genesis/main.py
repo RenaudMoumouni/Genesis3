@@ -96,7 +96,7 @@ async def websocket_endpoint(ws: WebSocket):
                 data = json.loads(raw)
                 cmd = parse_client_message(data)
                 if engine:
-                    if cmd.action == "set_speed" and cmd.value is not None:
+                    if cmd.action == "set_speed":
                         engine.enqueue(cmd.action, cmd.value)
                     else:
                         engine.enqueue(cmd.action)

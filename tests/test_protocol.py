@@ -40,6 +40,22 @@ def test_parse_set_speed_command():
     assert cmd.value == 2.0
 
 
+def test_parse_set_speed_requires_value():
+    with pytest.raises(ValueError):
+        parse_client_message({"type": "command", "action": "set_speed", "protocol": 1})
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), 0, -1])
+def test_parse_set_speed_rejects_invalid_value(value):
+    with pytest.raises(ValueError):
+        parse_client_message({
+            "type": "command",
+            "action": "set_speed",
+            "protocol": 1,
+            "value": value,
+        })
+
+
 def test_parse_invalid_rejects():
     with pytest.raises(ValueError):
         parse_client_message({"type": "unknown"})
