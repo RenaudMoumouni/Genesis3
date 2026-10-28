@@ -15,8 +15,9 @@ export interface CameraView {
 
 const CAMERA_VIEWS: Record<string, CameraView> = {
   trees: { position: [10, 11, 32], target: [-20, 4, 5] },
+  panorama: { position: [45, 55, 85], target: [-20, 0, -10] },
   lake: { position: [-18, 28, -2], target: [-48, 0.5, -43] },
-  pond: { position: [52, 24, 42], target: [79, 0.5, 73] },
+  pond: { position: [60, 22, 85], target: [79, 0.5, 73] },
   legacy: { position: [-66, 14, -65], target: [-86, -1, -86] },
   waters: { position: [30, 145, 175], target: [-5, 0, -5] },
 }

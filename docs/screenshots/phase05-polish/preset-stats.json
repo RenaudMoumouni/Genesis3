@@ -1,0 +1,14 @@
+[
+  {
+    "quality": "low",
+    "stats": "FPS 5.5 | 181.4 ms\nCalls 81 | Triangles 3,095,650\nTerrain 214,984 | Trees 1,187,922\nGrass 39,264 | Rocks 24,445 | Water 110\nGeometries 62 | Textures 47\nViewport 1660x1036\nGPU ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  {
+    "quality": "medium",
+    "stats": "FPS 3.5 | 284.5 ms\nCalls 112 | Triangles 8,787,236\nTerrain 214,984 | Trees 3,510,105\nGrass 203,010 | Rocks 85,486 | Water 110\nGeometries 62 | Textures 47\nViewport 1660x1036\nGPU ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  {
+    "quality": "high",
+    "stats": "FPS 2.5 | 394 ms\nCalls 112 | Triangles 13,539,447\nTerrain 214,984 | Trees 5,050,693\nGrass 469,773 | Rocks 170,044 | Water 110\nGeometries 62 | Textures 47\nViewport 1660x1036\nGPU ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  }
+]

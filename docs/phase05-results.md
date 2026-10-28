@@ -2,23 +2,46 @@
 
 ## Outcome
 
-Phase 0.5 replaces the placeholder spheres and flat-color landscape with an
-asset-backed mixed woodland. The deterministic Python engine and WebSocket v1
-contract are unchanged. Frontend placement remains deterministic, but now sits
-behind `VegetationLayout`, so future Python biome/resource data can replace the
-producer without rewriting the renderer.
+Phase 0.5 replaces the placeholder spheres and flat-colour landscape with an
+asset-backed mixed woodland and three carved water bodies. The deterministic
+Python engine and WebSocket v1 contract are unchanged. Canonical water
+geography lives in `shared/world/water-bodies.json`; terrain carving,
+polygonal water, spatial queries, and vegetation exclusion all consume it.
 
 ## Before and After
 
 | Phase 0 | Phase 0.5 |
 | --- | --- |
 | Uniform material, spherical canopies, procedural blade triangles, flat water and sky color. | Clustered Jacaranda/fir silhouettes, real grass and mossy rocks, tiled PBR ground, animated normal-mapped water, HDR sky and image-based lighting. |
-| ![Phase 0](screenshots/phase0-full-ui.png) | ![Phase 0.5 overview](screenshots/phase05-overview.jpg) |
+| ![Phase 0](screenshots/phase0-full-ui.png) | ![Phase 0.5 polished trees](screenshots/phase05-polish/trees.png) |
+
+![Direct Phase 0 / Phase 0.5 comparison](screenshots/phase05-polish/before-after.png)
 
 Additional validation views:
 
-- [Forest-level view](screenshots/phase05-forest.jpg)
-- [Ground and canopy detail](screenshots/phase05-ground-detail.jpg)
+- [Panorama](screenshots/phase05-polish/panorama.png)
+- [Corrected tree crowns](screenshots/phase05-polish/trees.png)
+- [Main lake](screenshots/phase05-polish/main-lake.png)
+- [Secondary pond](screenshots/phase05-polish/secondary-pond.png)
+- [Preserved southwest pond](screenshots/phase05-polish/legacy-pond.png)
+- [All three water bodies](screenshots/phase05-polish/three-water-bodies.png)
+
+## Water Geography
+
+Coordinates are metres in a right-handed frame centred on the 200 x 200 m
+terrain (`x` east, `y` up, `z` south). Contours are counter-clockwise absolute
+`[x, z]` pairs.
+
+| ID | Type | Approx. footprint | Surface | Max depth | Inner / outer shore |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `legacy-southwest-pond` | pond | 11.3 x 8.8 m | -1.35 m | 1.2 m | 1.8 / 3 m |
+| `central-valley-lake` | lake | 45.3 x 28.4 m | 0.65 m | 3.8 m | 4 / 10 m |
+| `northeast-meadow-pond` | pond | 22.8 x 17.5 m | 0.55 m | 2 m | 2.5 / 5 m |
+
+The indexed terrain grid keeps the original spacing globally and inserts
+0.5 m coordinate lines only inside water-and-shore bounds. This produces
+continuous shared vertices without cracks or T-junctions. Smoothed canonical
+contours keep every shoreline segment at or below 3.5 m.
 
 ## Assets and Licenses
 
@@ -31,38 +54,44 @@ All six final GLBs pass Khronos validation with no errors.
 
 ## Verification
 
-- Backend: `python -m pytest tests/ -q` — **29 passed**.
-- Frontend: `npm test -- --run` — **17 passed** across 6 files.
-- Production: `npm run build` — passed; 730.58 kB JS (196.54 kB gzip), with
+- Backend: `py -3.12 -m pytest tests/ -v` — **29 passed**.
+- Frontend: `npm test -- --run` — **46 passed** across 10 files.
+- Production: `npm run build` — passed; 763.88 kB JS (206.62 kB gzip), with
   Vite's existing large-chunk warning.
-- Browser: Edge loaded the real assets, connected to WebSocket v1, paused the
-  simulation (button changed to Play), selected 2x speed, resized correctly,
-  and produced no application console errors or warnings.
+- Browser: Edge/Chromium loaded all 47 textures, connected to WebSocket v1,
+  preserved simulation controls, and rendered every water body from close,
+  oblique, and whole-world views. No water/terrain piercing was observed.
 
 ## Performance Measurement
 
-Measured from the stable initial medium-quality view using `?stats=1`:
+Measured on the same forest view with a 1920 x 1080 browser window using
+`?stats=1&view=trees&quality=<preset>` (internal canvas 1660 x 1036):
 
-| Metric | Result |
-| --- | ---: |
-| Draw calls | 77 |
-| Visible triangles | 3,169,484 |
-| Geometries / textures | 61 / 47 |
-| Internal viewport | 1798 × 1108 |
-| Reported GPU | Intel UHD Graphics (Direct3D 11 via ANGLE) |
-| Rolling FPS | 1.5 FPS |
+| Preset | FPS | Draw calls | Renderer triangles |
+| --- | ---: | ---: | ---: |
+| low | 5.5 | 81 | 3,095,650 |
+| medium | 3.5 | 112 | 8,787,236 |
+| high | 2.5 | 112 | 13,539,447 |
 
-The available automated Edge tab did **not** run on the target RTX A2000 and
-was background-throttled: it stayed near 1 FPS while scene load varied from
-1.2 M to 12 M triangles. The FPS value is therefore recorded as an honest
-environment result, not evidence of RTX A2000 performance. Draw calls and
-triangles are reliable renderer counters; the 60 FPS target still requires a
-foreground 1080p run on the A2000.
+Medium visible-category breakdown before shadow-pass duplication: terrain
+214,984; trees 3,510,105; grass 203,010; rocks 85,486; water 110. The renderer
+total is higher because shadow-casting geometry is rendered again. Detailed
+view and preset samples are stored beside the screenshots in `stats.json` and
+`preset-stats.json`.
+
+The available browser reported Intel UHD Graphics via ANGLE/D3D11, not the
+target RTX A2000, and automation throttling adds substantial overhead. These
+FPS values are evidence of preset ordering only, not A2000 performance.
+Draw-call and triangle counters are reliable; the 60 FPS acceptance target
+still requires a foreground run on the actual A2000.
 
 ## Remaining Limitations
 
 - No measured RTX A2000 result is available yet; foliage alpha overdraw is the
   primary GPU risk.
+- Complete composite trees increase the medium renderer count from the earlier
+  incomplete 3.17 M capture to 8.79 M; this is the cost of displaying trunks,
+  branches, and foliage together instead of one sub-mesh per tree.
 - Distant tree transitions use bucketed instancing, so LOD changes can be
   visible during fast camera movement.
 - Distribution is a replaceable frontend visual layout, not Phase 1 ecology.
