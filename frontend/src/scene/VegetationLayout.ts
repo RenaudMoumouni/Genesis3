@@ -1,0 +1,128 @@
+export type VegetationSpecies = 'broadleaf' | 'conifer' | 'grass' | 'rock'
+
+export interface TerrainSampler {
+  heightAt: (x: number, z: number) => number
+  slopeAt: (x: number, z: number) => number
+  waterLevel: number
+}
+
+export interface VegetationInstance {
+  species: VegetationSpecies
+  x: number
+  y: number
+  z: number
+  rotationY: number
+  scale: number
+}
+
+export interface VegetationLayout {
+  trees: VegetationInstance[]
+  grass: VegetationInstance[]
+  rocks: VegetationInstance[]
+}
+
+const SPREAD = 88
+const TREE_MIN_DISTANCE = 3
+const TREE_SLOPE_LIMIT = 0.45
+
+export function createProceduralVegetationLayout(
+  terrain: TerrainSampler,
+  seed: number,
+): VegetationLayout {
+  const random = seededRandom(seed)
+  const clusters = Array.from({ length: 18 }, () => ({
+    x: (random() - 0.5) * SPREAD * 2,
+    z: (random() - 0.5) * SPREAD * 2,
+  }))
+  const trees: VegetationInstance[] = []
+  const grass: VegetationInstance[] = []
+  const rocks: VegetationInstance[] = []
+
+  fillInstances(trees, 220, 3000, () => {
+    const point = clusteredPoint(clusters, 24, random)
+    if (!eligiblePlant(point.x, point.z, terrain, TREE_SLOPE_LIMIT)) return null
+    if (trees.some((tree) => Math.hypot(tree.x - point.x, tree.z - point.z) < TREE_MIN_DISTANCE)) {
+      return null
+    }
+    return makeInstance(random() < 0.72 ? 'broadleaf' : 'conifer', point, terrain, random, 0.7, 1.35)
+  })
+
+  fillInstances(grass, 2400, 6000, () => {
+    const point = clusteredPoint(clusters, 34, random)
+    if (!eligiblePlant(point.x, point.z, terrain, TREE_SLOPE_LIMIT)) return null
+    return makeInstance('grass', point, terrain, random, 0.65, 1.4)
+  })
+
+  fillInstances(rocks, 90, 600, () => {
+    const point = uniformPoint(random)
+    const y = terrain.heightAt(point.x, point.z)
+    if (y <= terrain.waterLevel + 0.05 || terrain.slopeAt(point.x, point.z) > 0.9) return null
+    return makeInstance('rock', point, terrain, random, 0.45, 1.25)
+  })
+
+  return { trees, grass, rocks }
+}
+
+function fillInstances(
+  target: VegetationInstance[],
+  count: number,
+  attempts: number,
+  create: () => VegetationInstance | null,
+) {
+  for (let i = 0; i < attempts && target.length < count; i++) {
+    const instance = create()
+    if (instance) target.push(instance)
+  }
+}
+
+function eligiblePlant(x: number, z: number, terrain: TerrainSampler, slopeLimit: number) {
+  return terrain.heightAt(x, z) > terrain.waterLevel + 0.15
+    && terrain.slopeAt(x, z) <= slopeLimit
+}
+
+function makeInstance(
+  species: VegetationSpecies,
+  point: { x: number, z: number },
+  terrain: TerrainSampler,
+  random: () => number,
+  minScale: number,
+  maxScale: number,
+): VegetationInstance {
+  return {
+    species,
+    x: point.x,
+    y: terrain.heightAt(point.x, point.z),
+    z: point.z,
+    rotationY: random() * Math.PI * 2,
+    scale: minScale + random() * (maxScale - minScale),
+  }
+}
+
+function clusteredPoint(
+  clusters: { x: number, z: number }[],
+  radius: number,
+  random: () => number,
+) {
+  const cluster = clusters[Math.floor(random() * clusters.length)]
+  const distance = Math.sqrt(random()) * radius
+  const angle = random() * Math.PI * 2
+  return {
+    x: cluster.x + Math.cos(angle) * distance,
+    z: cluster.z + Math.sin(angle) * distance,
+  }
+}
+
+function uniformPoint(random: () => number) {
+  return {
+    x: (random() - 0.5) * SPREAD * 2,
+    z: (random() - 0.5) * SPREAD * 2,
+  }
+}
+
+function seededRandom(seed: number): () => number {
+  let state = Math.abs(Math.trunc(seed)) % 2147483647 || 1
+  return () => {
+    state = state * 16807 % 2147483647
+    return (state - 1) / 2147483646
+  }
+}

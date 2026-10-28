@@ -40,9 +40,19 @@ export function heightAt(x: number, z: number): number {
   return fbm(nx, nz) * HEIGHT_SCALE - HEIGHT_SCALE * 0.3
 }
 
+export function slopeAt(x: number, z: number): number {
+  const sampleDistance = 0.5
+  const dx = (heightAt(x + sampleDistance, z) - heightAt(x - sampleDistance, z))
+    / (sampleDistance * 2)
+  const dz = (heightAt(x, z + sampleDistance) - heightAt(x, z - sampleDistance))
+    / (sampleDistance * 2)
+  return Math.hypot(dx, dz)
+}
+
 export interface TerrainResult {
   mesh: THREE.Mesh
   heightAt: (x: number, z: number) => number
+  slopeAt: (x: number, z: number) => number
   dispose: () => void
 }
 
@@ -70,6 +80,7 @@ export function createTerrain(): TerrainResult {
   return {
     mesh,
     heightAt,
+    slopeAt,
     dispose() {
       geo.dispose()
       mat.dispose()
