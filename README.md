@@ -35,15 +35,26 @@ Open http://localhost:5173 — the 3D world should appear with a green "Connecte
 
 ```bash
 python -m pytest tests/ -v
+cd frontend
+npm test -- --run
+npm run build
 ```
 
-## Phase 0 Scope
+## Phase 0.5 Scope
 
-Procedural terrain, vegetation (InstancedMesh), water, sky, shadows. Simulation clock with deterministic ticking, pause/resume, configurable speed, serializable snapshots. No creatures, genetics, or neural networks yet.
+The deterministic simulation, pause/resume, speed controls, and WebSocket v1
+remain intact. The renderer now uses optimized CC0 tree, grass, and rock GLBs,
+PBR ground textures, HDR environment lighting, animated water normals,
+deterministic clustered placement, distance buckets, and quality presets.
+
+Add `?stats=1` to the frontend URL to show FPS, frame time, draw calls,
+triangles, GPU resources, viewport, and the browser-reported GPU. See the
+[Phase 0.5 results](docs/phase05-results.md) and
+[asset provenance](frontend/public/assets/ASSET_LICENSES.md).
 
 ### Limitations
 
-- Water is a flat semi-transparent plane (no reflections/refractions)
+- Water has no planar reflections or refraction pass
 - No day/night cycle
-- No LOD or distance culling yet (prepared for in scene architecture)
-- Three.js bundle is ~636 KB minified (169 KB gzip) — code-splitting not yet applied
+- Vegetation placement is still frontend-owned pending validated Phase 1 biome data
+- Three.js bundle is ~731 KB minified (197 KB gzip); code-splitting is not yet applied

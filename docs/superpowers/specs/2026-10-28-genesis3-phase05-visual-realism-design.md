@@ -66,7 +66,9 @@ All shipped art assets come from Poly Haven under CC0. Record canonical URL, ass
 
 ## Dependencies
 
-No new runtime library. Use loaders and PMREM support included with `three`. Add `@gltf-transform/cli` as an MIT-licensed development tool for repeatable asset optimization and `vitest` as the MIT-licensed frontend test runner.
+No new runtime library. Use loaders included with `three`. Asset preparation
+pins `@gltf-transform/cli` 4.5.1 as a one-off MIT-licensed command rather than a
+permanent project dependency; Vitest is the MIT-licensed frontend test runner.
 
 ## Quality and Performance
 
