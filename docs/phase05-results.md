@@ -32,7 +32,7 @@ Coordinates are metres in a right-handed frame centred on the 200 x 200 m
 terrain (`x` east, `y` up, `z` south). Contours are counter-clockwise absolute
 `[x, z]` pairs.
 
-| ID | Type | Approx. footprint | Surface | Max depth | Inner / outer shore |
+| ID | Type | Approx. footprint | Water surface elevation | Max depth | Inner / outer shore |
 | --- | --- | ---: | ---: | ---: | ---: |
 | `legacy-southwest-pond` | pond | 11.3 x 8.8 m | -1.35 m | 1.2 m | 1.8 / 3 m |
 | `central-valley-lake` | lake | 45.3 x 28.4 m | 0.65 m | 3.8 m | 4 / 10 m |
@@ -79,11 +79,35 @@ total is higher because shadow-casting geometry is rendered again. Detailed
 view and preset samples are stored beside the screenshots in `stats.json` and
 `preset-stats.json`.
 
+The three entries in `preset-stats.json` were captured with the matching
+`quality=low`, `quality=medium`, and `quality=high` query values. Their
+increasing vegetation counts and renderer triangle totals also match the
+preset density and visibility budgets. Counts remain camera-dependent because
+distance culling is evaluated from the selected view.
+
 The available browser reported Intel UHD Graphics via ANGLE/D3D11, not the
 target RTX A2000, and automation throttling adds substantial overhead. These
 FPS values are evidence of preset ordering only, not A2000 performance.
 Draw-call and triangle counters are reliable; the 60 FPS acceptance target
 still requires a foreground run on the actual A2000.
+
+### RTX A2000 check
+
+1. Start the backend with `uvicorn genesis.main:app --port 8001 --app-dir
+   backend`, start the frontend with `cd frontend && npm run dev`, then close
+   other GPU-heavy applications.
+2. Open `http://localhost:5173/?stats=1&view=trees&quality=medium` in a normal,
+   foreground browser window at 1920 x 1080.
+3. Wait for all assets to load and for the FPS value to stabilize for at least
+   30 seconds. Confirm the overlay's `GPU` line names the RTX A2000; otherwise,
+   assign the browser to **High performance** in Windows Graphics settings and
+   restart it.
+4. Record the FPS, frame time, calls, triangles, viewport, and GPU line. Repeat
+   with `quality=low` and `quality=high` without moving the camera.
+
+Use the medium result for the 60 FPS acceptance check. Avoid DevTools,
+automation, minimized windows, and background tabs during measurement because
+browsers may throttle them.
 
 ## Remaining Limitations
 
