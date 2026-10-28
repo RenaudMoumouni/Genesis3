@@ -217,4 +217,3 @@
   Compare Phase 0/previous Phase 0.5 with the polished result; list dimensions, asset licences (unchanged unless files changed), limitations, and verify no backend/protocol source changed.
 
 - [ ] **Step 6: Commit `docs: validate polished Phase 0.5 landscape`**
-
