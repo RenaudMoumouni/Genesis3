@@ -35,6 +35,7 @@ export class SceneManager {
   private assets: NatureAssets | null = null
   private rafId: number = 0
   private disposed = false
+  private lastFrameTime = 0
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset = 'medium') {
     const q = QUALITY[quality]
@@ -77,6 +78,15 @@ export class SceneManager {
     }
     this.assets = assets
     if (assets.environment) this.sky.setEnvironment(assets.environment)
+
+    const terrain = createTerrain(assets.terrain)
+    const water = createWater(assets.terrain.detailNormal)
+    this.scene.remove(this.terrain.mesh, this.water.mesh)
+    this.terrain.dispose()
+    this.water.dispose()
+    this.terrain = terrain
+    this.water = water
+    this.scene.add(terrain.mesh, water.mesh)
   }
 
   private _onResize() {
@@ -91,7 +101,11 @@ export class SceneManager {
   private animate() {
     if (this.disposed) return
     this.rafId = requestAnimationFrame(() => this.animate())
+    const now = performance.now()
+    const deltaSeconds = this.lastFrameTime ? Math.min((now - this.lastFrameTime) / 1000, 0.1) : 0
+    this.lastFrameTime = now
     this.cam.update()
+    this.water.update(deltaSeconds)
     this.renderer.render(this.scene, this.cam.camera)
   }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { NatureAssets } from './AssetLoader'
 
 // Simple 2D value noise — good enough for rolling hills, no deps
 function hash(x: number, z: number): number {
@@ -49,6 +50,18 @@ export function slopeAt(x: number, z: number): number {
   return Math.hypot(dx, dz)
 }
 
+export function classifyTerrainColor(height: number, slope: number): number {
+  if (slope > 0.55) return 0x6a6557
+  if (height < 0.5) return 0x365538
+  return 0x526b3c
+}
+
+export function terrainColorAt(x: number, z: number): number {
+  const color = new THREE.Color(classifyTerrainColor(heightAt(x, z), slopeAt(x, z)))
+  color.offsetHSL((smoothNoise(x * 0.08, z * 0.08) - 0.5) * 0.025, 0, 0)
+  return color.getHex()
+}
+
 export interface TerrainResult {
   mesh: THREE.Mesh
   heightAt: (x: number, z: number) => number
@@ -56,7 +69,7 @@ export interface TerrainResult {
   dispose: () => void
 }
 
-export function createTerrain(): TerrainResult {
+export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult {
   const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, SEGMENTS, SEGMENTS)
   geo.rotateX(-Math.PI / 2)
 
@@ -68,9 +81,24 @@ export function createTerrain(): TerrainResult {
   }
   geo.computeVertexNormals()
 
+  const colors = new Float32Array(pos.count * 3)
+  const color = new THREE.Color()
+  for (let i = 0; i < pos.count; i++) {
+    color.setHex(terrainColorAt(pos.getX(i), pos.getZ(i)))
+    color.toArray(colors, i * 3)
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+
+  for (const texture of Object.values(textures ?? {})) texture?.repeat.set(22, 22)
+
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x4a7c3f,
-    roughness: 0.9,
+    color: 0xffffff,
+    map: textures?.groundColor ?? null,
+    normalMap: textures?.groundNormal ?? null,
+    roughnessMap: textures?.groundRoughness ?? null,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughness: 0.95,
+    vertexColors: true,
     flatShading: false,
   })
 
