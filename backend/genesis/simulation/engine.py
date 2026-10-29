@@ -3,13 +3,19 @@ import time
 from queue import Queue, Empty
 from typing import Any
 
+from genesis.simulation.config import SimulationConfig
 from genesis.simulation.world import WorldState
 
 
 class SimulationEngine:
-    def __init__(self, seed: int, tick_rate: float = 20.0):
-        self.world = WorldState(seed=seed, tick_rate=tick_rate)
-        self.tick_rate = tick_rate
+    def __init__(
+        self,
+        seed: int,
+        tick_rate: float | None = None,
+        config: SimulationConfig | None = None,
+    ):
+        self.world = WorldState(seed=seed, tick_rate=tick_rate, config=config)
+        self.tick_rate = self.world.config.tick_rate
         self._speed = 1.0
         self._paused = False
         self._running = False
@@ -78,13 +84,28 @@ class SimulationEngine:
 
     def get_state(self) -> dict:
         with self._lock:
-            state = self.world.to_dict()
+            state = self._state_unlocked()
+        return state
+
+    def _state_unlocked(self) -> dict:
+        state = self.world.to_dict()
         state["speed"] = self._speed
         state["paused"] = self._paused
         return state
 
+    def run_headless(self, ticks: int) -> dict:
+        if isinstance(ticks, bool) or not isinstance(ticks, int) or ticks < 0:
+            raise ValueError("ticks must be a non-negative integer")
+        if self._running:
+            raise RuntimeError("headless execution requires a stopped engine")
+        self._process_commands()
+        with self._lock:
+            self.world.run_ticks(ticks)
+            return self._state_unlocked()
+
     def load_state(self, data: dict) -> None:
         with self._lock:
             self.world = WorldState.from_dict(data)
+            self.tick_rate = self.world.config.tick_rate
         self._speed = data.get("speed", 1.0)
         self._paused = data.get("paused", False)

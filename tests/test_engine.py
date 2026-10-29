@@ -1,5 +1,6 @@
 import time
 from genesis.simulation.engine import SimulationEngine
+from genesis.simulation.config import SimulationConfig
 
 
 def test_engine_pause_resume():
@@ -80,3 +81,59 @@ def test_engine_stop_is_idempotent():
     time.sleep(0.05)
     e.stop()
     e.stop()
+
+
+def test_engine_run_headless_advances_one_day_without_starting_thread():
+    engine = SimulationEngine(seed=42, config=SimulationConfig())
+
+    state = engine.run_headless(24_000)
+
+    assert engine.running is False
+    assert state["clock"]["tick_count"] == 24_000
+    assert state["clock"]["time"] == 86_400
+
+
+def test_engine_speed_does_not_change_fixed_tick_size():
+    states = []
+    for speed, ticks in ((0.5, 10), (1, 20), (2, 40), (5, 100)):
+        engine = SimulationEngine(seed=42)
+        engine.enqueue("set_speed", speed)
+        state = engine.run_headless(ticks)
+        states.append((ticks, state["clock"]["time"] / ticks))
+
+    assert states == [(10, 3.6), (20, 3.6), (40, 3.6), (100, 3.6)]
+
+
+def test_engine_headless_matches_manual_world_ticks():
+    engine = SimulationEngine(seed=42)
+    manual = SimulationEngine(seed=42)
+
+    headless_state = engine.run_headless(250)
+    manual.world.run_ticks(250)
+
+    assert headless_state == manual.get_state()
+
+
+def test_engine_run_headless_rejects_invalid_counts():
+    engine = SimulationEngine(seed=42)
+
+    for ticks in (-1, 1.5, True):
+        try:
+            engine.run_headless(ticks)
+        except ValueError:
+            continue
+        raise AssertionError(f"invalid tick count accepted: {ticks!r}")
+
+
+def test_engine_run_headless_rejects_running_engine():
+    engine = SimulationEngine(seed=42)
+    engine.start()
+    try:
+        try:
+            engine.run_headless(1)
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError("headless execution must not race the engine thread")
+    finally:
+        engine.stop()
