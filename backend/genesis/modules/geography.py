@@ -82,9 +82,17 @@ class GridGeography:
         return row, column
 
 
+_DATASET_CACHE: dict[Path, WaterDataset] = {}
+_GRID_CACHE: dict[tuple[int, TerrainBounds, tuple[WaterBody, ...], float], GridGeography] = {}
+
+
 def load_water_dataset(path: Path) -> WaterDataset:
+    resolved_path = Path(path).resolve()
+    cached = _DATASET_CACHE.get(resolved_path)
+    if cached is not None:
+        return cached
     try:
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        raw = json.loads(resolved_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"Cannot load water geography: {exc}") from exc
     if not isinstance(raw, dict) or raw.get("version") != 1:
@@ -133,17 +141,23 @@ def load_water_dataset(path: Path) -> WaterDataset:
             if _bodies_overlap(body, other):
                 raise ValueError(f"Water body shores overlap: {body.id}, {other.id}")
 
-    return WaterDataset(
+    dataset = WaterDataset(
         version=1,
         coordinate_system={key: str(value) for key, value in coordinate_system.items()},
         bounds=bounds,
         water_bodies=bodies,
     )
+    _DATASET_CACHE[resolved_path] = dataset
+    return dataset
 
 
 def build_grid_geography(dataset: WaterDataset, cell_size_m: float = 5.0) -> GridGeography:
     if not math.isfinite(cell_size_m) or cell_size_m <= 0:
         raise ValueError("cell_size_m must be finite and positive")
+    cache_key = (dataset.version, dataset.bounds, dataset.water_bodies, float(cell_size_m))
+    cached = _GRID_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     width = dataset.bounds.max_x - dataset.bounds.min_x
     height = dataset.bounds.max_z - dataset.bounds.min_z
     columns = round(width / cell_size_m)
@@ -198,7 +212,14 @@ def build_grid_geography(dataset: WaterDataset, cell_size_m: float = 5.0) -> Gri
         np.where(shore_influence > 0, RIPARIAN, np.where(base_fertility >= 0.6, WOODLAND, MEADOW)),
     ).astype(np.uint8)
 
-    return GridGeography(
+    arrays = (
+        x_centers, z_centers, water_fraction, is_submerged, body_index,
+        signed_distance, shore_influence, biome_id, base_fertility,
+    )
+    for array in arrays:
+        array.flags.writeable = False
+
+    grid = GridGeography(
         cell_size_m=cell_size_m,
         bounds=dataset.bounds,
         x_centers=x_centers,
@@ -211,6 +232,8 @@ def build_grid_geography(dataset: WaterDataset, cell_size_m: float = 5.0) -> Gri
         biome_id=biome_id,
         base_fertility=base_fertility,
     )
+    _GRID_CACHE[cache_key] = grid
+    return grid
 
 
 def point_in_polygon(x: float, z: float, contour: Sequence[Point2]) -> bool:

@@ -101,6 +101,23 @@ def test_grid_static_fields_are_finite_and_bounded(grid):
     assert set(np.unique(grid.biome_id)).issubset({0, 1, 2, 3})
 
 
+def test_canonical_geography_is_cached_and_immutable(dataset, grid):
+    path = SimulationConfig().resolved_world_data_path
+
+    assert load_water_dataset(path) is dataset
+    assert build_grid_geography(dataset) is grid
+    for field in (
+        grid.water_fraction,
+        grid.is_submerged,
+        grid.water_body_index,
+        grid.signed_water_distance_m,
+        grid.shore_influence,
+        grid.biome_id,
+        grid.base_fertility,
+    ):
+        assert field.flags.writeable is False
+
+
 @pytest.mark.parametrize("mutation", ["clockwise", "self_intersection", "outside_bounds"])
 def test_loader_rejects_invalid_contours(tmp_path, mutation):
     source = SimulationConfig().resolved_world_data_path
