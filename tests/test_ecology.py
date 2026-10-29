@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from fractions import Fraction
 
 from genesis.modules.ecology import EcologyGrid
 from genesis.modules.geography import (
@@ -11,6 +12,7 @@ from genesis.modules.geography import (
     load_water_dataset,
 )
 from genesis.simulation.config import SimulationConfig
+from genesis.modules.weather import WeatherRegime, WeatherState
 
 
 @pytest.fixture(scope="module")
@@ -78,3 +80,82 @@ def test_runtime_rng_use_cannot_change_static_biomes(geography):
     EcologyGrid.create(seed=999, geography=geography)
 
     assert np.array_equal(geography.biome_id, before)
+
+
+def _weather(
+    *, temperature: float = 18, humidity: float = 0.6, precipitation: float = 0,
+    wind: float = 3,
+) -> WeatherState:
+    return WeatherState(
+        temperature_c=temperature,
+        relative_humidity=humidity,
+        cloud_cover=0.4,
+        precipitation_mm_h=precipitation,
+        wind_speed_m_s=wind,
+        wind_direction_rad=0,
+        storm_intensity=0,
+        regime=WeatherRegime.RAIN if precipitation else WeatherRegime.CLEAR,
+        episode_remaining_seconds=3600,
+        episode_duration_seconds=3600,
+    )
+
+
+def test_rain_increases_dry_cell_soil_moisture(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    dry = ~geography.is_submerged
+    before = float(np.mean(grid.soil_moisture[dry]))
+
+    grid.advance_soil(_weather(precipitation=20, humidity=0.95), 0.4, Fraction(360))
+
+    assert float(np.mean(grid.soil_moisture[dry])) > before
+
+
+def test_hot_windy_dry_weather_reduces_soil_moisture(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    dry = ~geography.is_submerged
+    before = float(np.mean(grid.soil_moisture[dry]))
+
+    grid.advance_soil(
+        _weather(temperature=40, humidity=0.1, wind=18),
+        solar_light=1,
+        elapsed_sim_seconds=Fraction(360),
+    )
+
+    assert float(np.mean(grid.soil_moisture[dry])) < before
+
+
+def test_shore_recharge_is_progressive_and_aquatic_cells_stay_saturated(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    dry = ~geography.is_submerged
+    grid.soil_moisture[dry] = 0.3
+    grid.advance_soil(_weather(humidity=1), 0, Fraction(360))
+
+    shore = dry & (geography.shore_influence > 0.7)
+    inland = dry & (geography.shore_influence == 0)
+    assert float(np.mean(grid.soil_moisture[shore])) > float(np.mean(grid.soil_moisture[inland]))
+    assert np.all(grid.soil_moisture[geography.is_submerged] == 1)
+    assert np.isfinite(grid.soil_moisture).all()
+    assert np.all((grid.soil_moisture >= 0) & (grid.soil_moisture <= 1))
+
+
+def test_soil_zero_elapsed_is_noop(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    before = grid.soil_moisture.copy()
+
+    grid.advance_soil(_weather(precipitation=30), 1, Fraction(0))
+
+    assert np.array_equal(grid.soil_moisture, before)
+    assert grid.dynamic_revision == 0
+
+
+def test_soil_batching_consumes_identical_six_minute_substeps(geography):
+    batched = EcologyGrid.create(seed=42, geography=geography)
+    granular = EcologyGrid.create(seed=42, geography=geography)
+    weather = _weather(precipitation=8, humidity=0.8)
+
+    batched.advance_soil(weather, 0.7, Fraction(720))
+    for _ in range(12):
+        granular.advance_soil(weather, 0.7, Fraction(60))
+
+    assert np.array_equal(batched.soil_moisture, granular.soil_moisture)
+    assert batched.dynamic_revision == granular.dynamic_revision == 2
