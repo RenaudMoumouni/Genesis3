@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from dataclasses import asdict
 from fractions import Fraction
 import math
 
@@ -9,6 +10,8 @@ from numpy.typing import NDArray
 
 from genesis.modules.geography import AQUATIC, MEADOW, RIPARIAN, WOODLAND, GridGeography
 from genesis.modules.weather import WeatherState
+from genesis.modules.weather import WeatherSystem
+from genesis.simulation.config import SimulationConfig
 
 
 @dataclass
@@ -21,6 +24,8 @@ class EcologyGrid:
     resource_kg: NDArray[np.float64]
     static_revision: int = 1
     dynamic_revision: int = 0
+    soil_revision: int = 0
+    vegetation_revision: int = 0
     _soil_accumulator_seconds: Fraction = Fraction(0)
     _vegetation_accumulator_seconds: Fraction = Fraction(0)
 
@@ -121,6 +126,7 @@ class EcologyGrid:
         )
         np.clip(moisture, 0, 1, out=moisture)
         moisture[aquatic] = 1
+        self.soil_revision += 1
         self.dynamic_revision += 1
 
     def advance_vegetation(
@@ -182,6 +188,7 @@ class EcologyGrid:
         self.biomass_kg_m2[aquatic] = 0
         self.plant_condition[:] = condition
         self.resource_kg[:] = _resource_from_biomass(self.biomass_kg_m2, biome)
+        self.vegetation_revision += 1
         self.dynamic_revision += 1
 
     def statistics(self, day_index: int, last_tick: int) -> "EcosystemStats":
@@ -205,6 +212,50 @@ class EcologyGrid:
             biome_cell_counts=counts,
         )
 
+    def to_dict(self) -> dict:
+        return {
+            "schema": 1,
+            "static_revision": self.static_revision,
+            "dynamic_revision": self.dynamic_revision,
+            "soil_revision": self.soil_revision,
+            "vegetation_revision": self.vegetation_revision,
+            "soil_accumulator": _fraction_dict(self._soil_accumulator_seconds),
+            "vegetation_accumulator": _fraction_dict(self._vegetation_accumulator_seconds),
+            "soil_moisture": self.soil_moisture.ravel().tolist(),
+            "fertility": self.fertility.ravel().tolist(),
+            "biomass_kg_m2": self.biomass_kg_m2.ravel().tolist(),
+            "plant_condition": self.plant_condition.ravel().tolist(),
+            "resource_kg": self.resource_kg.ravel().tolist(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict, geography: GridGeography) -> "EcologyGrid":
+        if data.get("schema") != 1:
+            raise ValueError("Unsupported ecology grid schema")
+        revisions = {
+            name: _non_negative_int(data.get(name), name)
+            for name in ("static_revision", "dynamic_revision", "soil_revision", "vegetation_revision")
+        }
+        arrays = {
+            "soil_moisture": _state_array(data, "soil_moisture", geography.shape, 0, 1),
+            "fertility": _state_array(data, "fertility", geography.shape, 0, 1),
+            "biomass_kg_m2": _state_array(data, "biomass_kg_m2", geography.shape, 0, None),
+            "plant_condition": _state_array(data, "plant_condition", geography.shape, 0, 1),
+            "resource_kg": _state_array(data, "resource_kg", geography.shape, 0, None),
+        }
+        if np.any(arrays["biomass_kg_m2"][geography.is_submerged] != 0):
+            raise ValueError("Aquatic cells cannot contain terrestrial biomass")
+        expected_resource = _resource_from_biomass(arrays["biomass_kg_m2"], geography.biome_id)
+        if not np.array_equal(arrays["resource_kg"], expected_resource):
+            raise ValueError("Resource state does not match authoritative biomass")
+        return cls(
+            geography=geography,
+            **arrays,
+            **revisions,
+            _soil_accumulator_seconds=_fraction_from_dict(data.get("soil_accumulator")),
+            _vegetation_accumulator_seconds=_fraction_from_dict(data.get("vegetation_accumulator")),
+        )
+
 
 @dataclass(frozen=True)
 class EcosystemStats:
@@ -218,6 +269,94 @@ class EcosystemStats:
     stressed_cell_count: int
     resource_rich_cell_count: int
     biome_cell_counts: dict[str, int]
+
+
+class EcosystemSystem:
+    def __init__(self, seed: int, config: SimulationConfig, geography: GridGeography):
+        self.config = config
+        self.geography = geography
+        self.weather = WeatherSystem(seed=seed, config=config)
+        self.grid = EcologyGrid.create(seed=seed, geography=geography)
+        self.last_soil_weather_revision = 0
+        self.last_vegetation_weather_revision = 0
+        self.stats = self.grid.statistics(day_index=0, last_tick=0)
+
+    def advance(
+        self,
+        elapsed_sim_seconds: Fraction,
+        tick_count: int,
+        day_fraction: float,
+    ) -> None:
+        previous_soil = self.grid.soil_revision
+        previous_vegetation = self.grid.vegetation_revision
+        if tick_count % self.config.weather_step_ticks == 0:
+            self.weather.advance(
+                elapsed_sim_seconds * self.config.weather_step_ticks,
+                day_fraction,
+            )
+        solar_light = _solar_light(day_fraction)
+        if tick_count % self.config.soil_step_ticks == 0:
+            self.grid.advance_soil(
+                self.weather.state,
+                solar_light,
+                elapsed_sim_seconds * self.config.soil_step_ticks,
+            )
+        if self.grid.soil_revision != previous_soil:
+            self.last_soil_weather_revision = self.weather.state.revision
+        if tick_count % self.config.vegetation_step_ticks == 0:
+            self.grid.advance_vegetation(
+                self.weather.state,
+                solar_light,
+                elapsed_sim_seconds * self.config.vegetation_step_ticks,
+            )
+        if self.grid.vegetation_revision != previous_vegetation:
+            self.last_vegetation_weather_revision = self.weather.state.revision
+        if self.grid.dynamic_revision != self.stats.revision:
+            day_index = tick_count // self.config.ticks_per_day
+            self.stats = self.grid.statistics(day_index=day_index, last_tick=tick_count)
+
+    def to_dict(self) -> dict:
+        return {
+            "schema": 1,
+            "water_dataset_version": 1,
+            "weather": self.weather.to_dict(),
+            "grid": self.grid.to_dict(),
+            "last_soil_weather_revision": self.last_soil_weather_revision,
+            "last_vegetation_weather_revision": self.last_vegetation_weather_revision,
+            "stats": asdict(self.stats),
+        }
+
+    @classmethod
+    def from_dict(
+        cls,
+        data: dict,
+        seed: int,
+        config: SimulationConfig,
+        geography: GridGeography,
+    ) -> "EcosystemSystem":
+        if not isinstance(data, dict) or data.get("schema") != 1:
+            raise ValueError("Unsupported ecosystem schema")
+        if data.get("water_dataset_version") != 1:
+            raise ValueError("Ecosystem geography version does not match canonical water data")
+        system = cls.__new__(cls)
+        system.config = config
+        system.geography = geography
+        system.weather = WeatherSystem.from_dict(data["weather"], config)
+        system.grid = EcologyGrid.from_dict(data["grid"], geography)
+        system.last_soil_weather_revision = _non_negative_int(
+            data.get("last_soil_weather_revision"), "last_soil_weather_revision",
+        )
+        system.last_vegetation_weather_revision = _non_negative_int(
+            data.get("last_vegetation_weather_revision"), "last_vegetation_weather_revision",
+        )
+        expected = system.grid.statistics(
+            day_index=int(data["stats"]["day_index"]),
+            last_tick=int(data["stats"]["last_tick"]),
+        )
+        if asdict(expected) != data.get("stats"):
+            raise ValueError("Ecosystem statistics do not match authoritative grid")
+        system.stats = expected
+        return system
 
 
 def _resource_from_biomass(
@@ -241,3 +380,54 @@ def _non_negative_fraction(value: Fraction) -> Fraction:
     if elapsed < 0:
         raise ValueError("elapsed_sim_seconds must be non-negative")
     return elapsed
+
+
+def _fraction_dict(value: Fraction) -> dict[str, int]:
+    return {"numerator": value.numerator, "denominator": value.denominator}
+
+
+def _fraction_from_dict(value: dict | None) -> Fraction:
+    if not isinstance(value, dict):
+        raise ValueError("Invalid elapsed-time accumulator")
+    try:
+        result = Fraction(value["numerator"], value["denominator"])
+    except (KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+        raise ValueError("Invalid elapsed-time accumulator") from exc
+    if result < 0:
+        raise ValueError("Elapsed-time accumulator cannot be negative")
+    return result
+
+
+def _non_negative_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
+    return value
+
+
+def _state_array(
+    data: dict,
+    name: str,
+    shape: tuple[int, int],
+    minimum: float | None,
+    maximum: float | None,
+) -> NDArray[np.float64]:
+    try:
+        array = np.asarray(data[name], dtype=np.float64)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid ecology field: {name}") from exc
+    if array.size != shape[0] * shape[1]:
+        raise ValueError(f"Ecology field {name} has invalid shape")
+    array = array.reshape(shape)
+    if not np.isfinite(array).all():
+        raise ValueError(f"Ecology field {name} contains non-finite values")
+    if minimum is not None and np.any(array < minimum):
+        raise ValueError(f"Ecology field {name} is below its minimum")
+    if maximum is not None and np.any(array > maximum):
+        raise ValueError(f"Ecology field {name} is above its maximum")
+    return array
+
+
+def _solar_light(day_fraction: float) -> float:
+    if not 0.25 < day_fraction < 0.75:
+        return 0.0
+    return math.sin(math.pi * (day_fraction - 0.25) / 0.5)

@@ -104,8 +104,9 @@ class SimulationEngine:
             return self._state_unlocked()
 
     def load_state(self, data: dict) -> None:
+        replacement = WorldState.from_dict(data)
         with self._lock:
-            self.world = WorldState.from_dict(data)
+            self.world = replacement
             self.tick_rate = self.world.config.tick_rate
         self._speed = data.get("speed", 1.0)
         self._paused = data.get("paused", False)

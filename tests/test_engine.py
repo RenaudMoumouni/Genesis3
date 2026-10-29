@@ -137,3 +137,20 @@ def test_engine_run_headless_rejects_running_engine():
             raise AssertionError("headless execution must not race the engine thread")
     finally:
         engine.stop()
+
+
+def test_engine_invalid_load_does_not_replace_live_world():
+    engine = SimulationEngine(seed=42)
+    engine.run_headless(100)
+    before = engine.get_state()
+    invalid = engine.get_state()
+    invalid["modules"]["ecosystem"]["grid"]["soil_moisture"] = [float("nan")] * 1600
+
+    try:
+        engine.load_state(invalid)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("corrupt ecosystem save must be rejected")
+
+    assert engine.get_state() == before

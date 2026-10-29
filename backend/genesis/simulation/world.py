@@ -1,5 +1,7 @@
 from genesis.simulation.clock import SimulationClock
 from genesis.simulation.config import SimulationConfig
+from genesis.modules.ecology import EcosystemSystem
+from genesis.modules.geography import build_grid_geography, load_water_dataset
 
 
 class WorldState:
@@ -12,6 +14,10 @@ class WorldState:
         self.seed = seed
         self.clock = SimulationClock(seed=seed, tick_rate=tick_rate, config=config)
         self.modules: dict = {}
+        geography = build_grid_geography(
+            load_water_dataset(self.clock.config.resolved_world_data_path),
+        )
+        self.ecosystem = EcosystemSystem(seed=seed, config=self.clock.config, geography=geography)
 
     @property
     def config(self) -> SimulationConfig:
@@ -27,6 +33,11 @@ class WorldState:
 
     def tick(self) -> None:
         self.clock.tick()
+        self.ecosystem.advance(
+            self.config.simulated_seconds_per_tick,
+            self.tick_count,
+            self.clock.day_fraction,
+        )
 
     def run_ticks(self, ticks: int) -> None:
         if isinstance(ticks, bool) or not isinstance(ticks, int) or ticks < 0:
@@ -35,10 +46,12 @@ class WorldState:
             self.tick()
 
     def to_dict(self) -> dict:
+        modules = dict(self.modules)
+        modules["ecosystem"] = self.ecosystem.to_dict()
         return {
             "seed": self.seed,
             "clock": self.clock.to_dict(),
-            "modules": dict(self.modules),
+            "modules": modules,
         }
 
     @classmethod
@@ -46,5 +59,20 @@ class WorldState:
         world = cls.__new__(cls)
         world.seed = data["seed"]
         world.clock = SimulationClock.from_dict(data["clock"])
-        world.modules = dict(data.get("modules", {}))
+        modules = dict(data.get("modules", {}))
+        ecosystem_data = modules.pop("ecosystem", None)
+        geography = build_grid_geography(
+            load_water_dataset(world.clock.config.resolved_world_data_path),
+        )
+        world.ecosystem = (
+            EcosystemSystem.from_dict(
+                ecosystem_data,
+                seed=world.seed,
+                config=world.clock.config,
+                geography=geography,
+            )
+            if ecosystem_data is not None
+            else EcosystemSystem(seed=world.seed, config=world.clock.config, geography=geography)
+        )
+        world.modules = modules
         return world
