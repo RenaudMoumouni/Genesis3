@@ -20,6 +20,22 @@ def test_world_state_msg_serialization():
     assert data["protocol"] == PROTOCOL_VERSION
 
 
+def test_world_state_v1_remains_compatible_with_optional_ecosystem_module():
+    legacy = WorldStateMsg(
+        clock={}, modules={}, speed=1.0, paused=False,
+    ).model_dump()
+    extended = WorldStateMsg(
+        clock={},
+        modules={"ecosystem": {"schema": 1, "futureField": "ignored"}},
+        speed=1.0,
+        paused=False,
+    ).model_dump()
+
+    assert legacy["protocol"] == extended["protocol"] == 1
+    assert legacy["modules"] == {}
+    assert extended["modules"]["ecosystem"]["futureField"] == "ignored"
+
+
 def test_parse_pause_command():
     raw = {"type": "command", "action": "pause", "protocol": 1}
     cmd = parse_client_message(raw)

@@ -326,6 +326,65 @@ class EcosystemSystem:
             "stats": asdict(self.stats),
         }
 
+    def to_public_snapshot(self, include_static: bool, include_dynamic: bool) -> dict:
+        weather = self.weather.state
+        snapshot = {
+            "schema": 1,
+            "revision": self.grid.dynamic_revision,
+            "weather": {
+                "revision": weather.revision,
+                "regime": weather.regime.value,
+                "temperatureC": weather.temperature_c,
+                "relativeHumidity": weather.relative_humidity,
+                "cloudCover": weather.cloud_cover,
+                "precipitationMmH": weather.precipitation_mm_h,
+                "windSpeedMS": weather.wind_speed_m_s,
+                "windDirectionRad": weather.wind_direction_rad,
+                "stormIntensity": weather.storm_intensity,
+                "lightningEventId": weather.lightning_event_id,
+            },
+            "summary": {
+                "revision": self.stats.revision,
+                "dayIndex": self.stats.day_index,
+                "lastTick": self.stats.last_tick,
+                "meanSoilMoisture": self.stats.mean_soil_moisture,
+                "minSoilMoisture": self.stats.min_soil_moisture,
+                "maxSoilMoisture": self.stats.max_soil_moisture,
+                "totalBiomassKg": self.stats.total_biomass_kg,
+                "stressedCellCount": self.stats.stressed_cell_count,
+                "resourceRichCellCount": self.stats.resource_rich_cell_count,
+                "biomeCellCounts": dict(self.stats.biome_cell_counts),
+            },
+        }
+        if include_static or include_dynamic:
+            rows, columns = self.geography.shape
+            spatial = {
+                "staticRevision": self.grid.static_revision,
+                "width": columns,
+                "height": rows,
+                "cellSizeM": self.geography.cell_size_m,
+                "minX": self.geography.bounds.min_x,
+                "minZ": self.geography.bounds.min_z,
+            }
+            if include_static:
+                spatial["static"] = {
+                    "revision": self.grid.static_revision,
+                    "biomeId": self.geography.biome_id.ravel().tolist(),
+                    "waterFraction": self.geography.water_fraction.ravel().tolist(),
+                    "shoreInfluence": self.geography.shore_influence.ravel().tolist(),
+                    "fertility": self.grid.fertility.ravel().tolist(),
+                }
+            if include_dynamic:
+                spatial["dynamic"] = {
+                    "revision": self.grid.dynamic_revision,
+                    "soilMoisture": self.grid.soil_moisture.ravel().tolist(),
+                    "biomassKgM2": self.grid.biomass_kg_m2.ravel().tolist(),
+                    "plantCondition": self.grid.plant_condition.ravel().tolist(),
+                    "resourceKg": self.grid.resource_kg.ravel().tolist(),
+                }
+            snapshot["spatial"] = spatial
+        return snapshot
+
     @classmethod
     def from_dict(
         cls,

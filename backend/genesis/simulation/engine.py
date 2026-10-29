@@ -87,6 +87,26 @@ class SimulationEngine:
             state = self._state_unlocked()
         return state
 
+    def get_network_state(
+        self,
+        include_static: bool = False,
+        include_dynamic: bool = False,
+    ) -> dict:
+        with self._lock:
+            clock = self.world.clock.to_dict()
+            modules = dict(self.world.modules)
+            modules["ecosystem"] = self.world.ecosystem.to_public_snapshot(
+                include_static=include_static,
+                include_dynamic=include_dynamic,
+            )
+            return {
+                "seed": self.world.seed,
+                "clock": clock,
+                "modules": modules,
+                "speed": self._speed,
+                "paused": self._paused,
+            }
+
     def _state_unlocked(self) -> dict:
         state = self.world.to_dict()
         state["speed"] = self._speed
