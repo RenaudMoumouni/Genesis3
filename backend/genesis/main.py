@@ -1,6 +1,8 @@
 import asyncio
 import json
 import logging
+import math
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -21,10 +23,27 @@ DEFAULT_SEED = 42
 BROADCAST_INTERVAL = 1.0 / 20  # 20 Hz max
 
 
+class EcosystemBroadcastGate:
+    def __init__(self):
+        self.last_revision = -1
+        self.last_sent_at = -math.inf
+
+    def include_dynamic(self, revision: int, now: float) -> bool:
+        if revision == self.last_revision or now - self.last_sent_at < 1.0:
+            return False
+        self.last_revision = revision
+        self.last_sent_at = now
+        return True
+
+
+_ecosystem_gate = EcosystemBroadcastGate()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global engine, _broadcast_task
+    global engine, _broadcast_task, _ecosystem_gate
     engine = SimulationEngine(seed=DEFAULT_SEED)
+    _ecosystem_gate = EcosystemBroadcastGate()
     engine.start()
     _broadcast_task = asyncio.create_task(_broadcast_loop())
     yield
@@ -56,7 +75,14 @@ def health():
 async def _broadcast_loop():
     while True:
         if _clients and engine:
-            state = engine.get_state()
+            compact = engine.get_network_state()
+            revision = compact["modules"]["ecosystem"]["revision"]
+            include_dynamic = _ecosystem_gate.include_dynamic(revision, time.monotonic())
+            state = (
+                engine.get_network_state(include_dynamic=True)
+                if include_dynamic
+                else compact
+            )
             msg = WorldStateMsg(
                 clock=state["clock"],
                 modules=state.get("modules", {}),
@@ -81,7 +107,7 @@ async def websocket_endpoint(ws: WebSocket):
     _clients.add(ws)
     try:
         if engine:
-            state = engine.get_state()
+            state = engine.get_network_state(include_static=True, include_dynamic=True)
             init_msg = WorldStateMsg(
                 clock=state["clock"],
                 modules=state.get("modules", {}),
