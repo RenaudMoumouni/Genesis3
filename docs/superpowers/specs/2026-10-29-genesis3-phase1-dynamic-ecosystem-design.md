@@ -66,6 +66,11 @@ deterministically from the world seed and stable module names. They serialize
 their own generator state. Adding a random draw to weather must not change
 vegetation initialization or any other subsystem.
 
+Every rate equation receives its elapsed simulated seconds explicitly and
+converts rates from its documented unit before integration. Module schedulers
+consume fixed internal substeps, so calling a module frequently or batching
+the same elapsed duration cannot silently change its result.
+
 ## Time Model and Cadences
 
 The configured defaults are:
@@ -188,6 +193,11 @@ seeded target regimes: clear, cloudy, rain, and storm. Regime transitions are
 evaluated every 30 simulated minutes. Time-of-day baselines alter target
 temperature, but transitions use only the weather RNG stream.
 
+The next regime is selected from weighted seeded probabilities rather than a
+fixed order. Each episode receives a seeded duration sampled from a
+regime-specific range and randomized target values within bounded ranges.
+No four-state sequence is hard-coded.
+
 Every weather step eases temperature, humidity, cloud cover, precipitation,
 and wind toward the current regime's targets. Bounded noise is autocorrelated,
 not sampled as unrelated values each step. Temperature combines a configurable
@@ -249,7 +259,9 @@ seed and positions have no ecological meaning and are never sent to Python.
 
 ## WebSocket v1 Contract
 
-Phase 1 makes an additive extension under `WorldStateMsg.modules.ecosystem`:
+Phase 1 makes an additive extension under `WorldStateMsg.modules.ecosystem`.
+Static geography and dynamic ecological fields have separate monotonic
+revisions and separate snapshot sections:
 
 ```json
 {
@@ -258,14 +270,14 @@ Phase 1 makes an additive extension under `WorldStateMsg.modules.ecosystem`:
   "weather": { "temperatureC": 18.4, "cloudCover": 0.6 },
   "summary": { "meanSoilMoisture": 0.54, "totalBiomassKg": 8120.0 },
   "spatial": {
-    "kind": "snapshot",
-    "revision": 42,
+    "staticRevision": 1,
     "width": 40,
     "height": 40,
     "cellSizeM": 5,
     "minX": -100,
     "minZ": -100,
-    "fields": { "soilMoisture": [], "biomassKgM2": [], "biomeId": [] }
+    "static": { "revision": 1, "biomeId": [], "waterFraction": [] },
+    "dynamic": { "revision": 42, "soilMoisture": [], "biomassKgM2": [] }
   }
 }
 ```
@@ -284,20 +296,17 @@ Clock messages gain only optional descriptive configuration fields; existing
 `time`, `tick_count`, `seed`, and `tick_rate` meanings remain usable. `time`
 continues to mean simulated seconds, now advancing 3.6 seconds per tick.
 
-Weather and compact summary data may accompany regular world messages. The
-full 1,600-cell grid is sent on initial connection and then at a wall-clock
-throttled rate no greater than 1 Hz, only after its revision changes. Network
+Weather and compact summary data may accompany regular world messages. Full
+static and dynamic 1,600-cell snapshots are sent on initial connection. Later
+dynamic snapshots are wall-clock throttled to no greater than 1 Hz and sent
+only after their monotonic revision changes. Reconnection clears the frontend
+revision gate and always receives a coherent static plus dynamic pair. Network
 throttling and coalescing never affect simulation state.
 
-The first grid implementation uses infrequent flat JSON arrays because the
-payload is small and transparent. Differential updates are introduced only if
-measurement shows a real reduction: quantized changed cells are sent when
-fewer than 25% changed; otherwise a full snapshot is cheaper and simpler.
-Every delta carries `baseRevision` and `revision`; a mismatch causes the client
-to ignore that delta and wait for the next full snapshot. A full snapshot is
-guaranteed on connection and at least every 30 wall-clock seconds while the
-grid changes, so v1 needs no resynchronization command. Binary framing and
-compression dependencies are deferred.
+The first implementation uses only infrequent flat JSON snapshots because the
+payload is small and transparent. A later measured optimization may introduce
+differential updates, but deltas are not part of the initial Phase 1 network
+contract. Binary framing and compression dependencies are deferred.
 
 The frontend keeps the last spatial snapshot when a later world message has no
 `spatial` member. It replaces weather and summary by revision and never merges
@@ -359,6 +368,10 @@ Backend tests cover:
 - explicit aquatic cells, gradual shore influence, and no terrestrial aquatic
   biomass;
 - finite bounded weather and ecology over long headless runs;
+- 30-day and 90-day headless scenarios with finite bounded state, varied
+  non-cyclic weather episodes, and exact replay from the same seed;
+- equivalent results when the same simulated duration reaches a module through
+  different external call batch sizes;
 - rainfall increasing water storage, drought reducing it, and favorable
   conditions increasing biomass;
 - resource and summary values exactly matching authoritative cells;
@@ -366,7 +379,7 @@ Backend tests cover:
 - old/new v1 message compatibility and malformed module rejection.
 
 Frontend tests cover optional ecosystem parsing, old v1 messages, revision
-ordering, snapshot retention, delta mismatch handling if deltas are added,
+ordering, static/dynamic snapshot retention, reconnect reset behavior,
 grid-to-world indexing, visual parameter mapping, pause behavior, and resource
 cleanup. Production build remains mandatory.
 
