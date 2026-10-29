@@ -109,10 +109,15 @@ Use the medium result for the 60 FPS acceptance check. Avoid DevTools,
 automation, minimized windows, and background tabs during measurement because
 browsers may throttle them.
 
+### RTX A2000 result
+
+Final foreground validation on the NVIDIA RTX A2000 reached **60 FPS** at an
+1808 x 1137 viewport with the medium preset, approximately 7.87 million
+renderer triangles, and 111 draw calls. This supersedes the earlier Intel UHD
+FPS sample for acceptance; that sample remains useful only for preset ordering.
+
 ## Remaining Limitations
 
-- No measured RTX A2000 result is available yet; foliage alpha overdraw is the
-  primary GPU risk.
 - Complete composite trees increase the medium renderer count from the earlier
   incomplete 3.17 M capture to 8.79 M; this is the cost of displaying trunks,
   branches, and foliage together instead of one sub-mesh per tree.
@@ -121,3 +126,12 @@ browsers may throttle them.
 - Distribution is a replaceable frontend visual layout, not Phase 1 ecology.
 - Water uses environment lighting and scrolling normals, without planar
   reflections or refraction passes.
+
+## Future Visual Work
+
+Keep these improvements outside Phase 0.5 and assess them before any later
+visual pass:
+
+- increase foliage density without excessive alpha overdraw;
+- make the terrain more verdant while preserving natural material variation;
+- improve the simplified water appearance without expensive mirror reflections.
