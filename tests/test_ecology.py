@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from fractions import Fraction
+import math
 
 from genesis.modules.ecology import EcologyGrid
 from genesis.modules.geography import (
@@ -159,3 +160,76 @@ def test_soil_batching_consumes_identical_six_minute_substeps(geography):
 
     assert np.array_equal(batched.soil_moisture, granular.soil_moisture)
     assert batched.dynamic_revision == granular.dynamic_revision == 2
+
+
+def test_favorable_conditions_grow_biomass_below_carrying_capacity(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    dry = ~geography.is_submerged
+    grid.soil_moisture[dry] = 0.65
+    before = float(np.sum(grid.biomass_kg_m2))
+
+    grid.advance_vegetation(_weather(temperature=20, humidity=0.6), 1, Fraction(3600))
+
+    assert float(np.sum(grid.biomass_kg_m2)) > before
+
+
+def test_drought_and_heat_degrade_biomass_without_crossing_bounds(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    dry = ~geography.is_submerged
+    grid.soil_moisture[dry] = 0
+    before = float(np.sum(grid.biomass_kg_m2))
+
+    grid.advance_vegetation(_weather(temperature=45, humidity=0.1), 1, Fraction(3600))
+
+    assert float(np.sum(grid.biomass_kg_m2)) < before
+    assert np.all(grid.biomass_kg_m2 >= 0)
+    assert np.all(grid.biomass_kg_m2[geography.biome_id == RIPARIAN] <= 2)
+    assert np.all(grid.biomass_kg_m2[geography.biome_id == MEADOW] <= 0.8)
+    assert np.all(grid.biomass_kg_m2[geography.biome_id == WOODLAND] <= 4.5)
+    assert np.all(grid.biomass_kg_m2[geography.is_submerged] == 0)
+
+
+def test_vegetation_batching_consumes_identical_hourly_substeps(geography):
+    batched = EcologyGrid.create(seed=42, geography=geography)
+    granular = EcologyGrid.create(seed=42, geography=geography)
+    weather = _weather(temperature=20)
+
+    batched.advance_vegetation(weather, 0.8, Fraction(7200))
+    for _ in range(12):
+        granular.advance_vegetation(weather, 0.8, Fraction(600))
+
+    assert np.array_equal(batched.biomass_kg_m2, granular.biomass_kg_m2)
+    assert np.array_equal(batched.resource_kg, granular.resource_kg)
+    assert batched.dynamic_revision == granular.dynamic_revision == 2
+
+
+def test_resources_are_derived_from_current_biomass_and_biome(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    grid.advance_vegetation(_weather(temperature=20), 0.8, Fraction(3600))
+    fractions = np.choose(geography.biome_id, [0.0, 0.5, 0.6, 0.2])
+
+    expected = grid.biomass_kg_m2 * 25 * fractions
+
+    assert np.array_equal(grid.resource_kg, expected)
+    assert not hasattr(grid, "set_resource")
+
+
+def test_statistics_are_derived_from_authoritative_cells(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    stats = grid.statistics(day_index=3, last_tick=72_000)
+    terrestrial = ~geography.is_submerged
+
+    assert sum(stats.biome_cell_counts.values()) == 1600
+    assert stats.total_biomass_kg == pytest.approx(float(np.sum(grid.biomass_kg_m2)) * 25)
+    assert stats.mean_soil_moisture == pytest.approx(float(np.mean(grid.soil_moisture[terrestrial])))
+    assert stats.min_soil_moisture == pytest.approx(float(np.min(grid.soil_moisture[terrestrial])))
+    assert stats.max_soil_moisture == pytest.approx(float(np.max(grid.soil_moisture[terrestrial])))
+    assert stats.day_index == 3
+    assert stats.last_tick == 72_000
+    assert stats.revision == grid.dynamic_revision
+    assert all(math.isfinite(value) for value in (
+        stats.total_biomass_kg,
+        stats.mean_soil_moisture,
+        stats.min_soil_moisture,
+        stats.max_soil_moisture,
+    ))

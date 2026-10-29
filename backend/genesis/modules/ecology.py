@@ -22,6 +22,7 @@ class EcologyGrid:
     static_revision: int = 1
     dynamic_revision: int = 0
     _soil_accumulator_seconds: Fraction = Fraction(0)
+    _vegetation_accumulator_seconds: Fraction = Fraction(0)
 
     @classmethod
     def create(cls, seed: int, geography: GridGeography) -> "EcologyGrid":
@@ -121,6 +122,102 @@ class EcologyGrid:
         np.clip(moisture, 0, 1, out=moisture)
         moisture[aquatic] = 1
         self.dynamic_revision += 1
+
+    def advance_vegetation(
+        self,
+        weather: WeatherState,
+        solar_light: float,
+        elapsed_sim_seconds: Fraction,
+    ) -> None:
+        if not math.isfinite(solar_light) or not 0 <= solar_light <= 1:
+            raise ValueError("solar_light must be finite and between 0 and 1")
+        elapsed = _non_negative_fraction(elapsed_sim_seconds)
+        self._vegetation_accumulator_seconds += elapsed
+        step_seconds = Fraction(3600)
+        while self._vegetation_accumulator_seconds >= step_seconds:
+            self._vegetation_accumulator_seconds -= step_seconds
+            self._advance_vegetation_step(weather, solar_light, float(step_seconds))
+
+    def _advance_vegetation_step(
+        self,
+        weather: WeatherState,
+        solar_light: float,
+        elapsed_seconds: float,
+    ) -> None:
+        hours = elapsed_seconds / 3600
+        biome = self.geography.biome_id
+        aquatic = self.geography.is_submerged
+        carrying_capacity = np.choose(biome, [0.0, 2.0, 0.8, 4.5])
+        growth_rate = np.choose(biome, [0.0, 0.005, 0.006, 0.004])
+
+        temperature_factor = math.exp(-((weather.temperature_c - 20) / 15) ** 2)
+        moisture_factor = np.clip(
+            1 - np.abs(self.soil_moisture - 0.65) / 0.65,
+            0,
+            1,
+        )
+        light_factor = 0.15 + 0.85 * solar_light
+        condition = np.minimum.reduce((
+            np.full(self.geography.shape, temperature_factor),
+            moisture_factor,
+            np.full(self.geography.shape, light_factor),
+            self.fertility,
+        ))
+        condition[aquatic] = 0
+        capacity_fraction = np.divide(
+            self.biomass_kg_m2,
+            carrying_capacity,
+            out=np.zeros_like(self.biomass_kg_m2),
+            where=carrying_capacity > 0,
+        )
+        growth = (
+            growth_rate
+            * condition
+            * self.biomass_kg_m2
+            * np.maximum(1 - capacity_fraction, 0)
+        )
+        loss = (0.00005 + 0.002 * (1 - condition) ** 2) * self.biomass_kg_m2
+        self.biomass_kg_m2 += hours * (growth - loss)
+        np.clip(self.biomass_kg_m2, 0, carrying_capacity, out=self.biomass_kg_m2)
+        self.biomass_kg_m2[aquatic] = 0
+        self.plant_condition[:] = condition
+        self.resource_kg[:] = _resource_from_biomass(self.biomass_kg_m2, biome)
+        self.dynamic_revision += 1
+
+    def statistics(self, day_index: int, last_tick: int) -> "EcosystemStats":
+        terrestrial = ~self.geography.is_submerged
+        moisture = self.soil_moisture[terrestrial]
+        names = ("aquatic", "riparian", "meadow", "woodland")
+        counts = {
+            name: int(np.count_nonzero(self.geography.biome_id == index))
+            for index, name in enumerate(names)
+        }
+        return EcosystemStats(
+            day_index=day_index,
+            last_tick=last_tick,
+            revision=self.dynamic_revision,
+            mean_soil_moisture=float(np.mean(moisture)),
+            min_soil_moisture=float(np.min(moisture)),
+            max_soil_moisture=float(np.max(moisture)),
+            total_biomass_kg=float(np.sum(self.biomass_kg_m2) * 25),
+            stressed_cell_count=int(np.count_nonzero(terrestrial & (self.plant_condition < 0.35))),
+            resource_rich_cell_count=int(np.count_nonzero(self.resource_kg >= 10)),
+            biome_cell_counts=counts,
+        )
+
+
+@dataclass(frozen=True)
+class EcosystemStats:
+    day_index: int
+    last_tick: int
+    revision: int
+    mean_soil_moisture: float
+    min_soil_moisture: float
+    max_soil_moisture: float
+    total_biomass_kg: float
+    stressed_cell_count: int
+    resource_rich_cell_count: int
+    biome_cell_counts: dict[str, int]
 
 
 def _resource_from_biomass(
