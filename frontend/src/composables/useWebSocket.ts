@@ -1,7 +1,9 @@
 import { onUnmounted } from 'vue'
 import { useSimulationStore } from '../stores/simulation'
 import { useConnectionStore } from '../stores/connection'
+import { useEcosystemStore } from '../stores/ecosystem'
 import type { WorldStateMsg, CommandMsg } from '../protocol/messages'
+import { parseEcosystemModule } from '../protocol/ecosystem'
 
 const WS_URL = `ws://${window.location.hostname || 'localhost'}:8001/ws`
 
@@ -13,6 +15,7 @@ const MAX_RECONNECT_DELAY = 5000
 function connect() {
   const sim = useSimulationStore()
   const conn = useConnectionStore()
+  const ecosystem = useEcosystemStore()
 
   if (socket && socket.readyState <= WebSocket.OPEN) return
 
@@ -20,6 +23,7 @@ function connect() {
   socket = new WebSocket(WS_URL)
 
   socket.onopen = () => {
+    ecosystem.beginConnection()
     conn.setStatus('connected')
     reconnectDelay = 500
   }
@@ -29,6 +33,8 @@ function connect() {
       const msg = JSON.parse(ev.data) as WorldStateMsg
       if (msg.type === 'world_state') {
         sim.updateFromServer(msg)
+        const snapshot = parseEcosystemModule(msg.modules.ecosystem)
+        if (snapshot) ecosystem.applySnapshot(snapshot)
       }
     } catch { /* ignore malformed */ }
   }
