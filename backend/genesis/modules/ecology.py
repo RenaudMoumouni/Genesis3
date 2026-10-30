@@ -163,11 +163,9 @@ class EcologyGrid:
             0,
             1,
         )
-        light_factor = 0.15 + 0.85 * solar_light
         condition = np.minimum.reduce((
             np.full(self.geography.shape, temperature_factor),
             moisture_factor,
-            np.full(self.geography.shape, light_factor),
             self.fertility,
         ))
         condition[aquatic] = 0
@@ -180,6 +178,7 @@ class EcologyGrid:
         growth = (
             growth_rate
             * condition
+            * solar_light
             * self.biomass_kg_m2
             * np.maximum(1 - capacity_fraction, 0)
         )

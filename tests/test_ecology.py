@@ -173,6 +173,56 @@ def test_favorable_conditions_grow_biomass_below_carrying_capacity(geography):
     assert float(np.sum(grid.biomass_kg_m2)) > before
 
 
+def test_normal_night_stops_photosynthesis_without_generalized_stress(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    terrestrial = ~geography.is_submerged
+    grid.soil_moisture[terrestrial] = 0.65
+    grid.fertility[terrestrial] = 1
+    before = grid.biomass_kg_m2.copy()
+
+    grid.advance_vegetation(
+        _weather(temperature=20, humidity=0.6),
+        solar_light=0,
+        elapsed_sim_seconds=Fraction(3600),
+    )
+
+    assert np.all(grid.plant_condition[terrestrial] == 1)
+    assert np.count_nonzero(terrestrial & (grid.plant_condition < 0.35)) == 0
+    assert np.allclose(grid.biomass_kg_m2, before * (1 - 0.00005))
+
+
+def test_extreme_temperature_causes_stress_and_biomass_loss(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    terrestrial = ~geography.is_submerged
+    grid.soil_moisture[terrestrial] = 0.65
+    grid.fertility[terrestrial] = 1
+    before = float(np.sum(grid.biomass_kg_m2))
+
+    grid.advance_vegetation(
+        _weather(temperature=45, humidity=0.6),
+        solar_light=1,
+        elapsed_sim_seconds=Fraction(3600),
+    )
+
+    assert np.all(grid.plant_condition[terrestrial] < 0.35)
+    assert float(np.sum(grid.biomass_kg_m2)) < before
+
+
+def test_prolonged_drought_accumulates_measurable_biomass_loss(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    terrestrial = ~geography.is_submerged
+    grid.soil_moisture[terrestrial] = 0
+    before = float(np.sum(grid.biomass_kg_m2))
+
+    grid.advance_vegetation(
+        _weather(temperature=25, humidity=0.2),
+        solar_light=0.7,
+        elapsed_sim_seconds=Fraction(72 * 3600),
+    )
+
+    assert float(np.sum(grid.biomass_kg_m2)) < before * 0.9
+
+
 def test_drought_and_heat_degrade_biomass_without_crossing_bounds(geography):
     grid = EcologyGrid.create(seed=42, geography=geography)
     dry = ~geography.is_submerged
