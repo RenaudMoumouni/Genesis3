@@ -5,6 +5,8 @@ import type {
   VegetationLayout,
   VegetationSpecies,
 } from './VegetationLayout'
+import type { DynamicSpatialSnapshot, StaticSpatialSnapshot } from '../protocol/ecosystem'
+import { cellIndexAt, ECOLOGY_GRID } from './EcologyTexture'
 
 export type VegetationQualityPreset = 'low' | 'medium' | 'high'
 
@@ -57,6 +59,7 @@ type VegetationRenderCategory = 'trees' | 'grass' | 'rocks'
 export interface VegetationResult {
   group: THREE.Group
   update: (camera: THREE.Camera) => void
+  applyEcology: (staticSnapshot: StaticSpatialSnapshot, dynamicSnapshot: DynamicSpatialSnapshot) => void
   dispose: () => void
 }
 
@@ -90,6 +93,11 @@ export function createVegetation(
   const dummy = new THREE.Object3D()
   const counts = new Map<THREE.InstancedMesh, number>()
   const lastCameraPosition = new THREE.Vector3(Number.POSITIVE_INFINITY, 0, 0)
+  let staticEcology: StaticSpatialSnapshot | null = null
+  let dynamicEcology: DynamicSpatialSnapshot | null = null
+  const healthy = new THREE.Color(0x4d8b42)
+  const stressed = new THREE.Color(0x88733f)
+  const tint = new THREE.Color()
 
   function place(
     item: VegetationInstance,
@@ -97,6 +105,7 @@ export function createVegetation(
     index: number,
     scaleMultiplier = 1,
     composite = false,
+    condition = 1,
   ) {
     if (!list.length) return
     dummy.position.set(item.x, item.y, item.z)
@@ -107,6 +116,7 @@ export function createVegetation(
     for (const pool of selected) {
       const count = counts.get(pool.mesh) ?? 0
       pool.mesh.setMatrixAt(count, dummy.matrix)
+      pool.mesh.setColorAt(count, tint.lerpColors(stressed, healthy, condition))
       counts.set(pool.mesh, count + 1)
     }
   }
@@ -117,6 +127,8 @@ export function createVegetation(
     counts.clear()
 
     treeInstances.forEach((item, index) => {
+      const ecology = ecologyFor(item, 'tree')
+      if (!ecology) return
       const distance = Math.hypot(camera.position.x - item.x, camera.position.z - item.z)
       const level = distanceBucket(distance, quality)
       if (level === 'hidden') return
@@ -126,14 +138,17 @@ export function createVegetation(
       const scale = item.species === 'broadleaf'
         ? 0.5
         : 1.1
-      place(item, list, index, scale, true)
+      place(item, list, index, scale * ecology.scale, true, ecology.condition)
     })
     grassInstances.forEach((item, index) => {
+      const ecology = ecologyFor(item, 'grass')
+      if (!ecology) return
       if (Math.hypot(camera.position.x - item.x, camera.position.z - item.z) < quality.grassDistance) {
-        place(item, pools.grass, index, 5)
+        place(item, pools.grass, index, 5 * ecology.scale, false, ecology.condition)
       }
     })
     rockInstances.forEach((item, index) => {
+      if (!ecologyFor(item, 'rock')) return
       if (Math.hypot(camera.position.x - item.x, camera.position.z - item.z) < quality.rockDistance) {
         place(item, pools.rocks, index, 0.65)
       }
@@ -143,13 +158,32 @@ export function createVegetation(
       for (const pool of list) {
         pool.mesh.count = counts.get(pool.mesh) ?? 0
         pool.mesh.instanceMatrix.needsUpdate = true
+        if (pool.mesh.instanceColor) pool.mesh.instanceColor.needsUpdate = true
       }
     }
+  }
+
+  function ecologyFor(item: VegetationInstance, kind: 'tree' | 'grass' | 'rock') {
+    if (!staticEcology || !dynamicEcology) return { scale: 1, condition: 1 }
+    const index = cellIndexAt(item.x, item.z, ECOLOGY_GRID)
+    if (index === null || staticEcology.biomeId[index] === 0) return null
+    if (kind === 'rock') return { scale: 1, condition: 1 }
+    const biomass = THREE.MathUtils.clamp(dynamicEcology.biomassKgM2[index] / 5, 0, 1)
+    const condition = dynamicEcology.plantCondition[index]
+    const biome = staticEcology.biomeId[index]
+    const habitat = kind === 'tree' ? (biome === 3 ? 1 : 0.45) : (biome === 2 ? 1 : 0.55)
+    if (biomass * habitat < 0.08) return null
+    return { scale: (0.3 + 0.7 * biomass) * habitat, condition }
   }
 
   return {
     group,
     update,
+    applyEcology(staticSnapshot, dynamicSnapshot) {
+      staticEcology = staticSnapshot
+      dynamicEcology = dynamicSnapshot
+      lastCameraPosition.set(Number.POSITIVE_INFINITY, 0, 0)
+    },
     dispose() {
       group.clear()
       for (const fallback of ownedFallbacks) {

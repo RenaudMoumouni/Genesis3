@@ -85,6 +85,7 @@ export class SceneManager {
   private lastStatsUpdate = 0
   private weatherEffects: ReturnType<typeof createWeatherEffects>
   private paused = false
+  private latestVisualState: EcosystemVisualState | null = null
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset = 'medium') {
     const q = QUALITY[quality]
@@ -157,6 +158,10 @@ export class SceneManager {
     this.terrain = terrain
     this.water = water
     this.vegetation = vegetation
+    if (this.latestVisualState) {
+      terrain.applyEcology(this.latestVisualState.static, this.latestVisualState.dynamic)
+      vegetation.applyEcology(this.latestVisualState.static, this.latestVisualState.dynamic)
+    }
     this.scene.add(terrain.mesh, water.group, vegetation.group)
   }
 
@@ -209,10 +214,13 @@ export class SceneManager {
   }
 
   applySimulationVisualState(state: EcosystemVisualState) {
+    this.latestVisualState = state
     const weather: WeatherVisualState = { ...state.weather, dayFraction: state.dayFraction, paused: state.paused }
     this.sky.applyWeather(weather)
     this.weatherEffects.apply(state.weather)
     this.paused = state.paused
+    this.terrain.applyEcology(state.static, state.dynamic)
+    this.vegetation.applyEcology(state.static, state.dynamic)
     this.renderer.toneMappingExposure = this.sky.exposure
   }
 

@@ -100,4 +100,33 @@ describe('vegetation render policy', () => {
     trunkMaterial.dispose()
     leafMaterial.dispose()
   })
+
+  it('uses authoritative aquatic and biomass cells to select candidates', () => {
+    const vegetation = createVegetation({
+      trees: [{ species: 'broadleaf', x: 0, y: 0, z: 0, rotationY: 0, scale: 1 }],
+      grass: [], rocks: [],
+    }, null, 'high')
+    const staticSnapshot = {
+      revision: 1, biomeId: Array(1600).fill(2), waterFraction: Array(1600).fill(0),
+      shoreInfluence: Array(1600).fill(0), fertility: Array(1600).fill(0.5),
+    }
+    const dynamicSnapshot = {
+      revision: 1, soilMoisture: Array(1600).fill(0.5), biomassKgM2: Array(1600).fill(2),
+      plantCondition: Array(1600).fill(0.8), resourceKg: Array(1600).fill(10),
+    }
+    const cell = 820
+    staticSnapshot.biomeId[cell] = 0
+    vegetation.applyEcology(staticSnapshot, dynamicSnapshot)
+    vegetation.update(new THREE.PerspectiveCamera())
+    const treeMeshes = vegetation.group.children
+      .filter((child): child is THREE.InstancedMesh => child instanceof THREE.InstancedMesh)
+      .filter((mesh) => mesh.userData.renderCategory === 'trees')
+    expect(treeMeshes.every((mesh) => mesh.count === 0)).toBe(true)
+
+    staticSnapshot.biomeId[cell] = 3
+    vegetation.applyEcology(staticSnapshot, { ...dynamicSnapshot, revision: 2 })
+    vegetation.update(new THREE.PerspectiveCamera())
+    expect(treeMeshes.some((mesh) => mesh.count === 1)).toBe(true)
+    vegetation.dispose()
+  })
 })

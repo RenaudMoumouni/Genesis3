@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import type { NatureAssets } from './AssetLoader'
+import type { DynamicSpatialSnapshot, StaticSpatialSnapshot } from '../protocol/ecosystem'
+import { createEcologyTexture } from './EcologyTexture'
 import { distanceToNearestWater, signedDistanceToContour, WATER_BODIES } from './WaterBodies'
 
 // Simple 2D value noise — good enough for rolling hills, no deps
@@ -88,6 +90,7 @@ export interface TerrainResult {
   mesh: THREE.Mesh
   heightAt: (x: number, z: number) => number
   slopeAt: (x: number, z: number) => number
+  applyEcology: (staticSnapshot: StaticSpatialSnapshot, dynamicSnapshot: DynamicSpatialSnapshot) => void
   dispose: () => void
 }
 
@@ -146,6 +149,21 @@ export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult
     vertexColors: true,
     flatShading: false,
   })
+  const ecology = createEcologyTexture(40, 40)
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.ecologyMap = { value: ecology.texture }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vEcologyUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEcologyUv = position.xz / 200.0 + 0.5;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D ecologyMap;\nvarying vec2 vEcologyUv;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec4 ecology = texture2D(ecologyMap, vEcologyUv);
+        vec3 biomeTint = mix(vec3(0.82, 0.76, 0.58), vec3(0.55, 0.88, 0.48), ecology.b);
+        biomeTint = mix(biomeTint, vec3(0.36, 0.55, 0.42), ecology.r * 0.35);
+        diffuseColor.rgb *= biomeTint;`)
+  }
+  mat.customProgramCacheKey = () => 'genesis-ecology-v1'
 
   const mesh = new THREE.Mesh(geo, mat)
   mesh.receiveShadow = true
@@ -155,9 +173,13 @@ export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult
     mesh,
     heightAt,
     slopeAt,
+    applyEcology(staticSnapshot, dynamicSnapshot) {
+      ecology.apply(staticSnapshot, dynamicSnapshot)
+    },
     dispose() {
       geo.dispose()
       mat.dispose()
+      ecology.dispose()
     },
   }
 }
