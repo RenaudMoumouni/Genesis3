@@ -34,6 +34,17 @@ class EcosystemSummarySnapshot(SnapshotModel):
     stressed_cell_count: int = Field(ge=0)
     resource_rich_cell_count: int = Field(ge=0)
     biome_cell_counts: dict[str, int]
+    patch_revision: int = Field(ge=0)
+    resource_patches: list["ResourcePatchSnapshot"]
+
+
+class ResourcePatchSnapshot(SnapshotModel):
+    id: str
+    centroid_x: float
+    centroid_z: float
+    area_m2: float = Field(gt=0)
+    resource_kg: float = Field(ge=0)
+    condition: float = Field(ge=0, le=1)
 
 
 class StaticSpatialSnapshot(SnapshotModel):

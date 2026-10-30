@@ -11,6 +11,7 @@ from numpy.typing import NDArray
 from genesis.modules.geography import AQUATIC, MEADOW, RIPARIAN, WOODLAND, GridGeography
 from genesis.modules.weather import WeatherState
 from genesis.modules.weather import WeatherSystem
+from genesis.modules.patches import ResourcePatchIndex
 from genesis.simulation.config import SimulationConfig
 
 
@@ -277,6 +278,7 @@ class EcosystemSystem:
         self.geography = geography
         self.weather = WeatherSystem(seed=seed, config=config)
         self.grid = EcologyGrid.create(seed=seed, geography=geography)
+        self.patches = ResourcePatchIndex(self.grid)
         self.last_soil_weather_revision = 0
         self.last_vegetation_weather_revision = 0
         self.stats = self.grid.statistics(day_index=0, last_tick=0)
@@ -311,6 +313,7 @@ class EcosystemSystem:
             )
         if self.grid.vegetation_revision != previous_vegetation:
             self.last_vegetation_weather_revision = self.weather.state.revision
+            self.patches.rebuild(self.grid)
         if self.grid.dynamic_revision != self.stats.revision:
             day_index = tick_count // self.config.ticks_per_day
             self.stats = self.grid.statistics(day_index=day_index, last_tick=tick_count)
@@ -354,6 +357,8 @@ class EcosystemSystem:
                 "stressedCellCount": self.stats.stressed_cell_count,
                 "resourceRichCellCount": self.stats.resource_rich_cell_count,
                 "biomeCellCounts": dict(self.stats.biome_cell_counts),
+                "patchRevision": self.patches.revision,
+                "resourcePatches": self.patches.to_public_list(),
             },
         }
         if include_static or include_dynamic:
@@ -402,6 +407,7 @@ class EcosystemSystem:
         system.geography = geography
         system.weather = WeatherSystem.from_dict(data["weather"], config)
         system.grid = EcologyGrid.from_dict(data["grid"], geography)
+        system.patches = ResourcePatchIndex(system.grid)
         system.last_soil_weather_revision = _non_negative_int(
             data.get("last_soil_weather_revision"), "last_soil_weather_revision",
         )

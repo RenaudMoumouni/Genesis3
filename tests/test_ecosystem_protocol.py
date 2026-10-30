@@ -33,6 +33,8 @@ def test_full_ecosystem_snapshot_is_finite_and_geographically_complete():
         for value in values
     )
     assert snapshot.summary.revision == spatial.dynamic.revision
+    assert snapshot.summary.patch_revision == spatial.dynamic.revision // 2
+    assert all(patch.id.startswith("plant:") for patch in snapshot.summary.resource_patches)
     terrestrial = [
         value for value, biome in zip(spatial.dynamic.soil_moisture, spatial.static.biome_id)
         if biome != 0
