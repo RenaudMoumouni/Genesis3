@@ -423,8 +423,59 @@ class CreatureSystem:
             raise ValueError("Creature statistics do not match authoritative records")
         return system
 
-    def to_public_snapshot(self) -> dict:
-        return {"schema": 1, "revision": self.revision, "summary": asdict(self.stats)}
+    def to_public_snapshot(
+        self,
+        tick_count: int,
+        include_static: bool = False,
+        include_poses: bool = False,
+        include_status: bool = False,
+    ) -> dict:
+        snapshot = {
+            "schema": 1,
+            "revision": self.revision,
+            "poseRevision": self.pose_revision,
+            "statusRevision": self.status_revision,
+        }
+        if include_static:
+            snapshot["species"] = [{"id": "roe-deer", "displayName": "Roe Deer"}]
+        if include_poses:
+            snapshot["poses"] = {
+                "revision": self.pose_revision,
+                "tickCount": tick_count,
+                "items": [
+                    {
+                        "id": creature.id,
+                        "xM": creature.x_m,
+                        "zM": creature.z_m,
+                        "headingRad": creature.heading_rad,
+                        "speedMS": creature.speed_m_s,
+                        "behavior": creature.behavior.value,
+                        "alive": creature.alive,
+                        "deathTick": creature.death_tick,
+                    }
+                    for creature in self.creatures.values()
+                ],
+            }
+        if include_status:
+            snapshot["status"] = {
+                "revision": self.status_revision,
+                "tickCount": tick_count,
+                "items": [
+                    {
+                        "id": creature.id,
+                        "energy": creature.energy,
+                        "hydration": creature.hydration,
+                        "stamina": creature.stamina,
+                        "health": creature.health,
+                        "hunger": creature.hunger,
+                        "thirst": creature.thirst,
+                        "consumedFoodKg": creature.consumed_food_kg,
+                    }
+                    for creature in self.creatures.values()
+                ],
+            }
+            snapshot["summary"] = _camelized_stats(self.stats)
+        return snapshot
 
 
 def _elapsed_seconds(value: Fraction) -> float:
@@ -435,6 +486,21 @@ def _elapsed_seconds(value: Fraction) -> float:
     if not math.isfinite(elapsed) or elapsed < 0:
         raise ValueError("elapsed_sim_seconds must be finite and non-negative")
     return elapsed
+
+
+def _camelized_stats(stats: CreatureStats) -> dict:
+    return {
+        "revision": stats.revision,
+        "populationCount": stats.population_count,
+        "aliveCount": stats.alive_count,
+        "deadCount": stats.dead_count,
+        "totalFoodKg": stats.total_food_kg,
+        "totalDistanceM": stats.total_distance_m,
+        "successfulDrinks": stats.successful_drinks,
+        "failedPlans": stats.failed_plans,
+        "stuckDetections": stats.stuck_detections,
+        "behaviorSeconds": stats.behavior_seconds,
+    }
 
 
 def _creature_dict(creature: CreatureState) -> dict:

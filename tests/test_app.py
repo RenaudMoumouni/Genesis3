@@ -35,6 +35,18 @@ def test_websocket_initial_state_contains_coherent_full_ecosystem_snapshot():
     assert ecosystem["spatial"]["dynamic"]["revision"] == ecosystem["revision"]
 
 
+def test_websocket_initial_state_contains_complete_creature_snapshot():
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as websocket:
+            message = websocket.receive_json()
+
+    creatures = message["modules"]["creatures"]
+    assert len(creatures["species"]) == 1
+    assert len(creatures["poses"]["items"]) == 10
+    assert len(creatures["status"]["items"]) == 10
+    assert creatures["summary"]["populationCount"] == 10
+
+
 def test_ecosystem_broadcast_gate_coalesces_revisions_for_one_second():
     gate = EcosystemBroadcastGate()
 

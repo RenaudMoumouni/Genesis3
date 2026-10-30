@@ -40,6 +40,39 @@ class EcosystemBroadcastGate:
 _ecosystem_gate = EcosystemBroadcastGate()
 
 
+class CreatureBroadcastGate:
+    def __init__(self):
+        self.last_pose_revision = -1
+        self.last_pose_sent_at = -math.inf
+        self.last_status_revision = -1
+        self.last_status_sent_at = -math.inf
+
+    def sections(
+        self,
+        pose_revision: int,
+        status_revision: int,
+        now: float,
+    ) -> tuple[bool, bool]:
+        include_poses = (
+            pose_revision != self.last_pose_revision
+            and now - self.last_pose_sent_at >= 0.1
+        )
+        include_status = (
+            status_revision != self.last_status_revision
+            and now - self.last_status_sent_at >= 1.0
+        )
+        if include_poses:
+            self.last_pose_revision = pose_revision
+            self.last_pose_sent_at = now
+        if include_status:
+            self.last_status_revision = status_revision
+            self.last_status_sent_at = now
+        return include_poses, include_status
+
+
+_creature_gate = CreatureBroadcastGate()
+
+
 def _log_background_failure(task: asyncio.Task) -> None:
     if task.cancelled():
         return
@@ -53,9 +86,10 @@ def _log_background_failure(task: asyncio.Task) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global engine, _broadcast_task, _ecosystem_gate
+    global engine, _broadcast_task, _ecosystem_gate, _creature_gate
     engine = SimulationEngine(seed=DEFAULT_SEED)
     _ecosystem_gate = EcosystemBroadcastGate()
+    _creature_gate = CreatureBroadcastGate()
     engine.start()
     _broadcast_task = asyncio.create_task(_broadcast_loop())
     _broadcast_task.add_done_callback(_log_background_failure)
@@ -90,12 +124,19 @@ async def _broadcast_loop():
         if _clients and engine:
             compact = engine.get_network_state()
             revision = compact["modules"]["ecosystem"]["revision"]
-            include_dynamic = _ecosystem_gate.include_dynamic(revision, time.monotonic())
-            state = (
-                engine.get_network_state(include_dynamic=True)
-                if include_dynamic
-                else compact
+            creatures = compact["modules"]["creatures"]
+            now = time.monotonic()
+            include_dynamic = _ecosystem_gate.include_dynamic(revision, now)
+            include_poses, include_status = _creature_gate.sections(
+                creatures["poseRevision"],
+                creatures["statusRevision"],
+                now,
             )
+            state = engine.get_network_state(
+                include_dynamic=include_dynamic,
+                include_creature_poses=include_poses,
+                include_creature_status=include_status,
+            ) if include_dynamic or include_poses or include_status else compact
             msg = WorldStateMsg(
                 clock=state["clock"],
                 modules=state.get("modules", {}),
@@ -134,7 +175,13 @@ async def websocket_endpoint(ws: WebSocket):
     _clients.add(ws)
     try:
         if engine:
-            state = engine.get_network_state(include_static=True, include_dynamic=True)
+            state = engine.get_network_state(
+                include_static=True,
+                include_dynamic=True,
+                include_creature_static=True,
+                include_creature_poses=True,
+                include_creature_status=True,
+            )
             init_msg = WorldStateMsg(
                 clock=state["clock"],
                 modules=state.get("modules", {}),

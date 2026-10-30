@@ -100,6 +100,9 @@ class SimulationEngine:
         self,
         include_static: bool = False,
         include_dynamic: bool = False,
+        include_creature_static: bool = False,
+        include_creature_poses: bool = False,
+        include_creature_status: bool = False,
     ) -> dict:
         with self._lock:
             clock = self.world.clock.to_dict()
@@ -107,6 +110,12 @@ class SimulationEngine:
             modules["ecosystem"] = self.world.ecosystem.to_public_snapshot(
                 include_static=include_static,
                 include_dynamic=include_dynamic,
+            )
+            modules["creatures"] = self.world.creatures.to_public_snapshot(
+                tick_count=self.world.tick_count,
+                include_static=include_creature_static,
+                include_poses=include_creature_poses,
+                include_status=include_creature_status,
             )
             return {
                 "seed": self.world.seed,
