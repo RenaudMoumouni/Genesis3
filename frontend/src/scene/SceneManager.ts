@@ -16,6 +16,7 @@ import {
 } from './VegetationLayout'
 import { PerformanceMonitor } from './PerformanceMonitor'
 import { distanceToDryShore, isAquaticAt } from './WaterBodies'
+import { createWeatherEffects } from './WeatherEffects'
 
 export type QualityPreset = 'low' | 'medium' | 'high'
 export type RenderCategory = 'terrain' | 'trees' | 'grass' | 'rocks' | 'water'
@@ -82,6 +83,8 @@ export class SceneManager {
   private monitor = new PerformanceMonitor()
   private statsOverlay: HTMLPreElement | null = null
   private lastStatsUpdate = 0
+  private weatherEffects: ReturnType<typeof createWeatherEffects>
+  private paused = false
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset = 'medium') {
     const q = QUALITY[quality]
@@ -109,6 +112,7 @@ export class SceneManager {
     this.scene = new THREE.Scene()
     this.cam = createCameraController(canvas, new URLSearchParams(window.location.search).get('view'))
     this.sky = createSky(this.scene)
+    this.weatherEffects = createWeatherEffects(this.scene, this.cam.camera, quality)
     this.sky.light.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize)
 
     this.terrain = createTerrain()
@@ -174,6 +178,7 @@ export class SceneManager {
     this.cam.update()
     this.vegetation.update(this.cam.camera)
     this.water.update(deltaSeconds)
+    this.weatherEffects.update(deltaSeconds, this.paused)
     this.renderer.render(this.scene, this.cam.camera)
     this.monitor.addFrame(now)
     if (this.statsOverlay && now - this.lastStatsUpdate > 500) {
@@ -206,6 +211,8 @@ export class SceneManager {
   applySimulationVisualState(state: EcosystemVisualState) {
     const weather: WeatherVisualState = { ...state.weather, dayFraction: state.dayFraction, paused: state.paused }
     this.sky.applyWeather(weather)
+    this.weatherEffects.apply(state.weather)
+    this.paused = state.paused
     this.renderer.toneMappingExposure = this.sky.exposure
   }
 
@@ -218,6 +225,7 @@ export class SceneManager {
     this.terrain.dispose()
     this.vegetation.dispose()
     this.water.dispose()
+    this.weatherEffects.dispose()
     if (this.assets) disposeNatureAssets(this.assets)
     this.statsOverlay?.remove()
     this.renderer.dispose()
