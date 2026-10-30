@@ -17,9 +17,11 @@ import {
 import { PerformanceMonitor } from './PerformanceMonitor'
 import { distanceToDryShore, isAquaticAt } from './WaterBodies'
 import { createWeatherEffects } from './WeatherEffects'
+import { createCreatures, type CreatureRenderer } from './Creatures'
+import type { CreaturePoseSectionSnapshot } from '../protocol/creatures'
 
 export type QualityPreset = 'low' | 'medium' | 'high'
-export type RenderCategory = 'terrain' | 'trees' | 'grass' | 'rocks' | 'water'
+export type RenderCategory = 'terrain' | 'trees' | 'grass' | 'rocks' | 'water' | 'creatures'
 
 export type RenderTriangleBreakdown = Record<RenderCategory, number> & { total: number }
 
@@ -30,6 +32,13 @@ export interface EcosystemVisualState {
   static: StaticSpatialSnapshot
   dynamic: DynamicSpatialSnapshot
   connectionGeneration: number
+}
+
+export interface CreatureVisualState {
+  previous: CreaturePoseSectionSnapshot | null
+  current: CreaturePoseSectionSnapshot
+  connectionGeneration: number
+  paused: boolean
 }
 
 export function qualityPresetFromSearch(search: string): QualityPreset {
@@ -74,6 +83,7 @@ export class SceneManager {
   private terrain: TerrainResult
   private vegetation: VegetationResult
   private water: WaterResult
+  private creatures: CreatureRenderer
   private assets: NatureAssets | null = null
   private layout: VegetationLayout
   private quality: QualityPreset
@@ -87,6 +97,7 @@ export class SceneManager {
   private weatherEffects: ReturnType<typeof createWeatherEffects>
   private paused = false
   private latestVisualState: EcosystemVisualState | null = null
+  private latestCreatureState: CreatureVisualState | null = null
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset = 'medium') {
     const q = QUALITY[quality]
@@ -131,6 +142,12 @@ export class SceneManager {
 
     this.water = createWater()
     this.scene.add(this.water.group)
+    this.creatures = createCreatures(
+      this.scene,
+      (x, z) => this.terrain.heightAt(x, z),
+      null,
+      quality,
+    )
 
     void this.installAssets()
 
@@ -159,6 +176,20 @@ export class SceneManager {
     this.terrain = terrain
     this.water = water
     this.vegetation = vegetation
+    this.creatures.dispose()
+    this.creatures = createCreatures(
+      this.scene,
+      (x, z) => this.terrain.heightAt(x, z),
+      assets.creatures.deer,
+      this.quality,
+    )
+    if (this.latestCreatureState) {
+      this.creatures.applySnapshot(
+        this.latestCreatureState.previous,
+        this.latestCreatureState.current,
+        this.latestCreatureState.connectionGeneration,
+      )
+    }
     if (this.latestVisualState) {
       terrain.applyEcology(this.latestVisualState.static, this.latestVisualState.dynamic, this.latestVisualState.connectionGeneration)
       vegetation.applyEcology(this.latestVisualState.static, this.latestVisualState.dynamic)
@@ -186,6 +217,7 @@ export class SceneManager {
     this.vegetation.update(this.cam.camera, deltaSeconds, this.paused)
     this.water.update(deltaSeconds)
     this.weatherEffects.update(deltaSeconds, this.paused)
+    this.creatures.update(deltaSeconds, this.paused)
     this.renderer.render(this.scene, this.cam.camera)
     this.monitor.addFrame(now)
     if (this.statsOverlay && now - this.lastStatsUpdate > 500) {
@@ -209,6 +241,7 @@ export class SceneManager {
       `Calls ${info.render.calls} | Triangles ${info.render.triangles.toLocaleString('en-US')}`,
       `Terrain ${formatTriangles(breakdown.terrain)} | Trees ${formatTriangles(breakdown.trees)}`,
       `Grass ${formatTriangles(breakdown.grass)} | Rocks ${formatTriangles(breakdown.rocks)} | Water ${formatTriangles(breakdown.water)}`,
+      `Creatures ${formatTriangles(breakdown.creatures)}`,
       `Geometries ${info.memory.geometries} | Textures ${info.memory.textures}`,
       `Viewport ${canvas.width}x${canvas.height}`,
       `GPU ${gpu}`,
@@ -227,6 +260,16 @@ export class SceneManager {
     this.renderer.toneMappingExposure = this.sky.exposure
   }
 
+  applyCreatureVisualState(state: CreatureVisualState) {
+    this.latestCreatureState = state
+    this.paused = state.paused
+    this.creatures.applySnapshot(
+      state.previous,
+      state.current,
+      state.connectionGeneration,
+    )
+  }
+
   dispose() {
     this.disposed = true
     cancelAnimationFrame(this.rafId)
@@ -237,6 +280,7 @@ export class SceneManager {
     this.vegetation.dispose()
     this.water.dispose()
     this.weatherEffects.dispose()
+    this.creatures.dispose()
     if (this.assets) disposeNatureAssets(this.assets)
     this.statsOverlay?.remove()
     this.renderer.dispose()
@@ -250,6 +294,7 @@ export function measureSceneTriangles(scene: THREE.Object3D): RenderTriangleBrea
     grass: 0,
     rocks: 0,
     water: 0,
+    creatures: 0,
     total: 0,
   }
   scene.traverse((object) => {
@@ -261,7 +306,8 @@ export function measureSceneTriangles(scene: THREE.Object3D): RenderTriangleBrea
     const instances = object instanceof THREE.InstancedMesh ? object.count : 1
     result[category] += triangles * instances
   })
-  result.total = result.terrain + result.trees + result.grass + result.rocks + result.water
+  result.total = result.terrain + result.trees + result.grass + result.rocks
+    + result.water + result.creatures
   return result
 }
 

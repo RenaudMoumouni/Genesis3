@@ -11,6 +11,7 @@ describe('nature asset loading', () => {
   it('has a complete, unique public URL manifest', () => {
     const urls = [
       ...Object.values(NATURE_ASSET_URLS.models),
+      ...Object.values(NATURE_ASSET_URLS.creatures),
       ...Object.values(NATURE_ASSET_URLS.terrain),
       NATURE_ASSET_URLS.environment,
     ]
@@ -20,6 +21,7 @@ describe('nature asset loading', () => {
       'coniferFar', 'grass', 'rocks',
     ])
     expect(Object.keys(NATURE_ASSET_URLS.terrain)).toHaveLength(6)
+    expect(NATURE_ASSET_URLS.creatures.deer).toBe('/assets/creatures/deer.glb')
     expect(new Set(urls).size).toBe(urls.length)
     expect(urls.every((url) => url.startsWith('/assets/'))).toBe(true)
   })
@@ -57,6 +59,7 @@ describe('nature asset loading', () => {
         detailRoughness: null,
       },
       environment: texture,
+      creatures: { deer: { scene: group, animations: [] } },
     } satisfies NatureAssets
 
     disposeNatureAssets(assets)

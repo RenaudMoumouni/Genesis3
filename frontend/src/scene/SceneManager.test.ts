@@ -44,6 +44,7 @@ describe('render triangle breakdown', () => {
       grass: 0,
       rocks: 0,
       water: 0,
+      creatures: 0,
       total: 4,
     })
     triangle.dispose()

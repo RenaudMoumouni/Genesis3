@@ -11,6 +11,9 @@ export const NATURE_ASSET_URLS = {
     grass: '/assets/nature/grass-clumps.glb',
     rocks: '/assets/nature/mossy-rocks.glb',
   },
+  creatures: {
+    deer: '/assets/creatures/deer.glb',
+  },
   terrain: {
     groundColor: '/assets/textures/forest-ground-color.jpg',
     groundNormal: '/assets/textures/forest-ground-normal.jpg',
@@ -29,6 +32,12 @@ export interface NatureAssets {
   models: Record<NatureModel, THREE.Group | null>
   terrain: Record<TerrainTexture, THREE.Texture | null>
   environment: THREE.Texture | null
+  creatures: { deer: CreatureAsset | null }
+}
+
+export interface CreatureAsset {
+  scene: THREE.Group
+  animations: THREE.AnimationClip[]
 }
 
 export async function loadOptional<T>(load: () => Promise<T>, fallback: T): Promise<T> {
@@ -50,6 +59,13 @@ export async function loadNatureAssets(renderer: THREE.WebGLRenderer): Promise<N
     async () => (await gltfLoader.loadAsync(url)).scene,
     null,
   )
+  const loadCreature = (url: string) => loadOptional(
+    async () => {
+      const gltf = await gltfLoader.loadAsync(url)
+      return { scene: gltf.scene, animations: gltf.animations }
+    },
+    null,
+  )
   const loadTexture = async (url: string, color = false) => {
     const texture = await loadOptional(() => textureLoader.loadAsync(url), null)
     if (texture) {
@@ -63,7 +79,7 @@ export async function loadNatureAssets(renderer: THREE.WebGLRenderer): Promise<N
   const [
     broadleafNear, broadleafFar, coniferNear, coniferFar, grass, rocks,
     groundColor, groundNormal, groundRoughness,
-    detailColor, detailNormal, detailRoughness, environment,
+    detailColor, detailNormal, detailRoughness, environment, deer,
   ] = await Promise.all([
     loadModel(NATURE_ASSET_URLS.models.broadleafNear),
     loadModel(NATURE_ASSET_URLS.models.broadleafFar),
@@ -78,6 +94,7 @@ export async function loadNatureAssets(renderer: THREE.WebGLRenderer): Promise<N
     loadTexture(NATURE_ASSET_URLS.terrain.detailNormal),
     loadTexture(NATURE_ASSET_URLS.terrain.detailRoughness),
     loadOptional(() => hdrLoader.loadAsync(NATURE_ASSET_URLS.environment), null),
+    loadCreature(NATURE_ASSET_URLS.creatures.deer),
   ])
 
   if (environment) environment.mapping = THREE.EquirectangularReflectionMapping
@@ -89,6 +106,7 @@ export async function loadNatureAssets(renderer: THREE.WebGLRenderer): Promise<N
       detailColor, detailNormal, detailRoughness,
     },
     environment,
+    creatures: { deer },
   }
 }
 
@@ -104,6 +122,19 @@ export function disposeNatureAssets(assets: NatureAssets): void {
 
   for (const model of Object.values(assets.models)) {
     model?.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return
+      geometries.add(object.geometry)
+      const meshMaterials = Array.isArray(object.material) ? object.material : [object.material]
+      for (const material of meshMaterials) {
+        materials.add(material)
+        for (const value of Object.values(material)) {
+          if (value instanceof THREE.Texture) textures.add(value)
+        }
+      }
+    })
+  }
+  for (const asset of Object.values(assets.creatures)) {
+    asset?.scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return
       geometries.add(object.geometry)
       const meshMaterials = Array.isArray(object.material) ? object.material : [object.material]
