@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { createSky, type SkyResult } from './Sky'
+import { createSky, type SkyResult, type WeatherVisualState } from './Sky'
+import type { DynamicSpatialSnapshot, StaticSpatialSnapshot, WeatherSnapshot } from '../protocol/ecosystem'
 import { createTerrain, type TerrainResult } from './Terrain'
 import { createVegetation, type VegetationResult } from './Vegetation'
 import { createWater, type WaterResult } from './Water'
@@ -20,6 +21,14 @@ export type QualityPreset = 'low' | 'medium' | 'high'
 export type RenderCategory = 'terrain' | 'trees' | 'grass' | 'rocks' | 'water'
 
 export type RenderTriangleBreakdown = Record<RenderCategory, number> & { total: number }
+
+export interface EcosystemVisualState {
+  dayFraction: number
+  paused: boolean
+  weather: WeatherSnapshot
+  static: StaticSpatialSnapshot
+  dynamic: DynamicSpatialSnapshot
+}
 
 export function qualityPresetFromSearch(search: string): QualityPreset {
   const quality = new URLSearchParams(search).get('quality')
@@ -192,6 +201,12 @@ export class SceneManager {
       `Viewport ${canvas.width}x${canvas.height}`,
       `GPU ${gpu}`,
     ].join('\n')
+  }
+
+  applySimulationVisualState(state: EcosystemVisualState) {
+    const weather: WeatherVisualState = { ...state.weather, dayFraction: state.dayFraction, paused: state.paused }
+    this.sky.applyWeather(weather)
+    this.renderer.toneMappingExposure = this.sky.exposure
   }
 
   dispose() {
