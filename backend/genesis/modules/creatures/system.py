@@ -470,6 +470,9 @@ class CreatureSystem:
                         "hunger": creature.hunger,
                         "thirst": creature.thirst,
                         "consumedFoodKg": creature.consumed_food_kg,
+                        "deathCause": (
+                            creature.death_cause.value if creature.death_cause else None
+                        ),
                     }
                     for creature in self.creatures.values()
                 ],

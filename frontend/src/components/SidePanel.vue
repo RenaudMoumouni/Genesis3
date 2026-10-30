@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import SimControls from './SimControls.vue'
 import EcosystemPanel from './EcosystemPanel.vue'
+import CreaturesPanel from './CreaturesPanel.vue'
 
 const collapsed = ref(false)
 </script>
@@ -20,9 +21,9 @@ const collapsed = ref(false)
         <h3>Ecosystem</h3>
         <EcosystemPanel />
       </section>
-      <section class="panel-section future">
+      <section class="panel-section">
         <h3>Creatures</h3>
-        <p class="placeholder">Phase 2</p>
+        <CreaturesPanel />
       </section>
       <section class="panel-section future">
         <h3>Experiments</h3>

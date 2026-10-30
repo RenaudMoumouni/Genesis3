@@ -32,6 +32,7 @@ export interface CreatureStatusSnapshot {
   hunger: number
   thirst: number
   consumedFoodKg: number
+  deathCause?: 'dehydration' | 'starvation' | null
 }
 
 export interface CreatureStatusSectionSnapshot {
@@ -105,6 +106,8 @@ function validStatus(value: unknown, revision: number): value is CreatureStatusS
       && bounded(item.energy) && bounded(item.hydration) && bounded(item.stamina)
       && bounded(item.health) && bounded(item.hunger) && bounded(item.thirst)
       && nonNegative(item.consumedFoodKg)
+      && (item.deathCause === undefined || item.deathCause === null
+        || item.deathCause === 'dehydration' || item.deathCause === 'starvation')
   ))
 }
 

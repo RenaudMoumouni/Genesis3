@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from genesis.main import CreatureBroadcastGate
+from genesis.modules.creatures.state import DeathCause
 from genesis.protocol.creatures import CreatureModuleSnapshot
 from genesis.simulation.engine import SimulationEngine
 
@@ -65,7 +66,7 @@ def test_dead_creatures_remain_in_pose_and_status_rosters():
     creature.health = 0
     creature.behavior = type(creature.behavior).DEAD
     creature.death_tick = 12
-    creature.death_cause = type(creature.death_cause).STARVATION if creature.death_cause else None
+    creature.death_cause = DeathCause.STARVATION
 
     raw = engine.get_network_state(
         include_creature_poses=True,
@@ -73,7 +74,10 @@ def test_dead_creatures_remain_in_pose_and_status_rosters():
     )["modules"]["creatures"]
 
     assert any(item["id"] == creature.id and not item["alive"] for item in raw["poses"]["items"])
-    assert any(item["id"] == creature.id for item in raw["status"]["items"])
+    assert any(
+        item["id"] == creature.id and item["deathCause"] == "starvation"
+        for item in raw["status"]["items"]
+    )
 
 
 def test_creature_schema_rejects_non_finite_and_out_of_range_physiology():

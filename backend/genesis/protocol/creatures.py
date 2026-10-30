@@ -38,6 +38,7 @@ class CreatureStatusSnapshot(CreatureSnapshotModel):
     hunger: float = Field(ge=0, le=1)
     thirst: float = Field(ge=0, le=1)
     consumed_food_kg: float = Field(ge=0)
+    death_cause: str | None = None
 
 
 class CreatureStatusSectionSnapshot(CreatureSnapshotModel):

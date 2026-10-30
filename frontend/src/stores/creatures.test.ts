@@ -80,6 +80,20 @@ describe('creature store', () => {
     expect(store.selectedId).toBeNull()
   })
 
+  it('retains selection when the individual dies but remains in the roster', () => {
+    const store = useCreatureStore()
+    store.applySnapshot(poses(1))
+    store.selectCreature('herbivore-0001')
+    const dead = poses(2)
+    Object.assign(dead.poses!.items[0], {
+      alive: false, behavior: 'dead', deathTick: 2,
+    })
+
+    store.applySnapshot(dead)
+
+    expect(store.selectedId).toBe('herbivore-0001')
+  })
+
   it('resets all revisions and selection for a new connection', () => {
     const store = useCreatureStore()
     store.applySnapshot(poses(8))
