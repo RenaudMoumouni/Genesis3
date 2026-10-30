@@ -42,6 +42,16 @@ def test_astar_is_stable_and_uses_numeric_tie_breaking(navigator):
     )
 
 
+def test_astar_reuses_canonical_grid_edge_validation(navigator):
+    navigator.plan((2.5, 2.5), (92.5, 92.5))
+    cached_edges = len(navigator._edge_walkability)
+
+    navigator.plan((2.5, 2.5), (92.5, 92.5))
+
+    assert cached_edges > 0
+    assert len(navigator._edge_walkability) == cached_edges
+
+
 @pytest.mark.parametrize(
     ("start", "goal"),
     [((-100.01, 0), (0, 0)), ((0, 0), (100, 0)), ((0, -100.01), (0, 0))],
@@ -162,6 +172,49 @@ def test_motion_stops_partway_without_overshoot(navigator):
     assert result.moved_distance_m == pytest.approx(3)
     assert animal.x_m == pytest.approx(2.5 + 3 / math.sqrt(2))
     assert animal.z_m == pytest.approx(2.5 + 3 / math.sqrt(2))
+
+
+def test_motion_finishes_at_continuous_metric_target(navigator):
+    animal = CreatureState(
+        id="herbivore-0001",
+        species_id="roe-deer",
+        x_m=2.5,
+        z_m=2.5,
+        target_x_m=4.0,
+        target_z_m=3.0,
+    )
+
+    result = advance_route(animal, navigator, 5)
+
+    assert result.reached_end
+    assert (animal.x_m, animal.z_m) == (4.0, 3.0)
+    assert result.moved_distance_m == pytest.approx(math.sqrt(2.5))
+    assert result.remaining_distance_m == pytest.approx(5 - math.sqrt(2.5))
+
+
+def test_motion_reuses_validation_for_an_unchanged_static_route(monkeypatch, navigator):
+    animal = CreatureState(
+        id="herbivore-0001",
+        species_id="roe-deer",
+        x_m=2.5,
+        z_m=2.5,
+        path=(820, 861),
+    )
+    original = navigator.segment_is_walkable
+    calls = 0
+
+    def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(navigator, "segment_is_walkable", counted)
+    advance_route(animal, navigator, 1)
+    first_calls = calls
+    advance_route(animal, navigator, 1)
+
+    assert first_calls > 0
+    assert calls == first_calls
 
 
 def test_motion_invalidated_segment_stops_and_requests_replan(navigator):

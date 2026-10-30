@@ -1,6 +1,7 @@
 from genesis.simulation.clock import SimulationClock
 from genesis.simulation.config import SimulationConfig
 from genesis.modules.ecology import EcosystemSystem
+from genesis.modules.creatures.system import CreatureSystem
 from genesis.modules.geography import build_grid_geography, load_water_dataset
 
 
@@ -14,10 +15,16 @@ class WorldState:
         self.seed = seed
         self.clock = SimulationClock(seed=seed, tick_rate=tick_rate, config=config)
         self.modules: dict = {}
-        geography = build_grid_geography(
-            load_water_dataset(self.clock.config.resolved_world_data_path),
-        )
+        water_dataset = load_water_dataset(self.clock.config.resolved_world_data_path)
+        geography = build_grid_geography(water_dataset)
         self.ecosystem = EcosystemSystem(seed=seed, config=self.clock.config, geography=geography)
+        self.creatures = CreatureSystem(
+            seed,
+            self.clock.config,
+            geography,
+            water_dataset,
+            ecosystem=self.ecosystem,
+        )
 
     @property
     def config(self) -> SimulationConfig:
@@ -38,6 +45,11 @@ class WorldState:
             self.tick_count,
             self.clock.day_fraction,
         )
+        self.creatures.advance(
+            self.config.simulated_seconds_per_tick,
+            self.tick_count,
+            self.ecosystem,
+        )
 
     def run_ticks(self, ticks: int) -> None:
         if isinstance(ticks, bool) or not isinstance(ticks, int) or ticks < 0:
@@ -48,6 +60,7 @@ class WorldState:
     def to_dict(self) -> dict:
         modules = dict(self.modules)
         modules["ecosystem"] = self.ecosystem.to_dict()
+        modules["creatures"] = self.creatures.to_dict()
         return {
             "seed": self.seed,
             "clock": self.clock.to_dict(),
@@ -61,9 +74,9 @@ class WorldState:
         world.clock = SimulationClock.from_dict(data["clock"])
         modules = dict(data.get("modules", {}))
         ecosystem_data = modules.pop("ecosystem", None)
-        geography = build_grid_geography(
-            load_water_dataset(world.clock.config.resolved_world_data_path),
-        )
+        creatures_data = modules.pop("creatures", None)
+        water_dataset = load_water_dataset(world.clock.config.resolved_world_data_path)
+        geography = build_grid_geography(water_dataset)
         world.ecosystem = (
             EcosystemSystem.from_dict(
                 ecosystem_data,
@@ -73,6 +86,23 @@ class WorldState:
             )
             if ecosystem_data is not None
             else EcosystemSystem(seed=world.seed, config=world.clock.config, geography=geography)
+        )
+        world.creatures = (
+            CreatureSystem.from_dict(
+                creatures_data,
+                seed=world.seed,
+                config=world.clock.config,
+                geography=geography,
+                water_dataset=water_dataset,
+            )
+            if creatures_data is not None
+            else CreatureSystem(
+                world.seed,
+                world.clock.config,
+                geography,
+                water_dataset,
+                ecosystem=world.ecosystem,
+            )
         )
         world.modules = modules
         return world

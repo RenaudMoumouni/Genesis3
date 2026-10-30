@@ -4,10 +4,15 @@ from dataclasses import dataclass
 import math
 from typing import TYPE_CHECKING, Iterable
 
+import numpy as np
+
 from genesis.modules.creatures.state import BehaviorState, CreatureState
 
 if TYPE_CHECKING:
     from genesis.modules.ecology import EcosystemSystem
+
+
+_EXPLORATION_CACHE: dict[int, tuple[tuple[int, float, float], ...]] = {}
 
 
 @dataclass(frozen=True)
@@ -32,7 +37,10 @@ class CreatureObservation:
     alive: bool
     target_kind: str | None
     target_cell: int | None
+    target_x_m: float | None
+    target_z_m: float | None
     target_valid: bool
+    at_target: bool
     at_food: bool
     at_bank: bool
     food: tuple[FoodCandidate, ...]
@@ -47,28 +55,36 @@ def build_observation(
 ) -> CreatureObservation:
     geography = ecosystem.geography
     rows, columns = geography.shape
-    food: list[FoodCandidate] = []
-    exploration: list[tuple[int, float, float]] = []
-    for row in range(rows):
-        z_m = float(geography.z_centers[row])
-        for column in range(columns):
-            flat_index = geography.flat_index(row, column)
-            x_m = float(geography.x_centers[column])
-            if not geography.is_submerged[row, column]:
-                exploration.append((flat_index, x_m, z_m))
-            resource_kg = float(ecosystem.grid.resource_kg[row, column])
-            if resource_kg <= 0:
-                continue
-            distance_m = math.hypot(x_m - creature.x_m, z_m - creature.z_m)
-            if distance_m <= 35:
-                food.append(FoodCandidate(
-                    flat_index=flat_index,
-                    x_m=x_m,
-                    z_m=z_m,
-                    distance_m=distance_m,
-                    resource_kg=resource_kg,
-                ))
-    food.sort(key=lambda candidate: (candidate.distance_m, candidate.flat_index))
+    distances = np.hypot(
+        geography.x_centers[np.newaxis, :] - creature.x_m,
+        geography.z_centers[:, np.newaxis] - creature.z_m,
+    )
+    visible = np.flatnonzero((ecosystem.grid.resource_kg > 0) & (distances <= 35))
+    ordered_visible = sorted(
+        (int(index) for index in visible),
+        key=lambda index: (float(distances.flat[index]), index),
+    )
+    food = tuple(
+        FoodCandidate(
+            flat_index=index,
+            x_m=float(geography.x_centers[index % columns]),
+            z_m=float(geography.z_centers[index // columns]),
+            distance_m=float(distances.flat[index]),
+            resource_kg=float(ecosystem.grid.resource_kg.flat[index]),
+        )
+        for index in ordered_visible
+    )
+    exploration = _EXPLORATION_CACHE.get(id(geography))
+    if exploration is None:
+        exploration = tuple(
+            (
+                int(index),
+                float(geography.x_centers[index % columns]),
+                float(geography.z_centers[index // columns]),
+            )
+            for index in np.flatnonzero(~geography.is_submerged)
+        )
+        _EXPLORATION_CACHE[id(geography)] = exploration
 
     normalized_banks = tuple(sorted(
         [(
@@ -113,10 +129,20 @@ def build_observation(
         alive=creature.alive,
         target_kind=creature.target_kind,
         target_cell=creature.target_cell,
+        target_x_m=creature.target_x_m,
+        target_z_m=creature.target_z_m,
         target_valid=target_valid,
+        at_target=(
+            creature.target_x_m is not None
+            and creature.target_z_m is not None
+            and math.hypot(
+                creature.target_x_m - creature.x_m,
+                creature.target_z_m - creature.z_m,
+            ) <= 1e-9
+        ),
         at_food=current_flat == creature.target_cell and current_flat in food_indices,
         at_bank=any(point[4] <= 1 for point in normalized_banks),
-        food=tuple(food),
+        food=food,
         bank_points=normalized_banks,
-        exploration_cells=tuple(exploration),
+        exploration_cells=exploration,
     )

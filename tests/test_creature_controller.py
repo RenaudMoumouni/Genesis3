@@ -175,3 +175,45 @@ def test_invalid_food_target_is_replaced_immediately(ecosystem):
     intent = RuleBasedController().decide(observation, random.Random(4))
     assert intent.kind is IntentKind.SEEK_FOOD
     assert intent.target_cell == 822
+
+
+def test_valid_travel_target_is_retained_until_arrival(ecosystem):
+    exploring = build_observation(
+        animal(
+            ecosystem,
+            behavior=BehaviorState.EXPLORE,
+            target_kind="explore",
+            target_cell=822,
+            target_x_m=12.5,
+            target_z_m=2.5,
+        ),
+        ecosystem,
+        (),
+    )
+
+    intent = RuleBasedController().decide(exploring, random.Random(4))
+
+    assert intent.kind is IntentKind.EXPLORE
+    assert intent.target_cell == 822
+    assert (intent.target_x_m, intent.target_z_m) == (12.5, 2.5)
+
+
+def test_reached_exploration_target_is_replaced(ecosystem):
+    reached = build_observation(
+        animal(
+            ecosystem,
+            behavior=BehaviorState.EXPLORE,
+            target_kind="explore",
+            target_cell=820,
+            target_x_m=2.5,
+            target_z_m=2.5,
+        ),
+        ecosystem,
+        (),
+    )
+
+    intent = RuleBasedController().decide(reached, random.Random(4))
+
+    assert reached.at_target
+    assert intent.kind is IntentKind.EXPLORE
+    assert intent.target_cell != 820

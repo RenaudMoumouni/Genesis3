@@ -75,6 +75,53 @@ def test_decision_cadence_and_target_invalidation_are_immediate():
     assert controller.calls == 2
 
 
+def test_full_perception_runs_only_for_decisions_or_invalid_targets(monkeypatch):
+    controller = CountingController()
+    config, ecosystem, system = context(controller=controller)
+    from genesis.modules.creatures import system as system_module
+
+    original = system_module.build_observation
+    calls = 0
+
+    def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(system_module, "build_observation", counted)
+    for tick in range(1, 101):
+        system.advance(config.simulated_seconds_per_tick, tick, ecosystem)
+
+    assert calls == 1
+
+
+def test_valid_unchanged_intent_keeps_in_progress_route(monkeypatch):
+    controller = CountingController(
+        CreatureIntent(IntentKind.EXPLORE, 1599, 97.5, 97.5),
+    )
+    config, ecosystem, system = context(controller=controller)
+    animal = next(iter(system.creatures.values()))
+    animal.x_m = 2.5
+    animal.z_m = 2.5
+    system.advance(config.simulated_seconds_per_tick, 1, ecosystem)
+    assert animal.path
+    original_path = animal.path
+    plan_calls = 0
+    original_plan = system.navigator.plan
+
+    def counted(*args, **kwargs):
+        nonlocal plan_calls
+        plan_calls += 1
+        return original_plan(*args, **kwargs)
+
+    monkeypatch.setattr(system.navigator, "plan", counted)
+    for tick in range(2, 102):
+        system.advance(config.simulated_seconds_per_tick, tick, ecosystem)
+
+    assert plan_calls == 0
+    assert animal.path == original_path
+
+
 def test_real_controller_explores_seeks_eats_drinks_and_rests():
     config, ecosystem, exploring = context(seed=3)
     animal = next(iter(exploring.creatures.values()))

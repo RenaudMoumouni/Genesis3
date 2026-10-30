@@ -40,6 +40,7 @@ class CreatureState:
     target_cell: int | None = None
     path: tuple[int, ...] = ()
     waypoint_index: int = 0
+    route_validated: bool = False
     decision_accumulator_ticks: int = 0
     state_entry_tick: int = 0
     alive: bool = True

@@ -171,10 +171,13 @@ class EcologyGrid:
                 continue
             fraction = fractions[int(self.geography.biome_id.flat[flat_index])]
             remaining = max(0.0, available - actual)
-            self.resource_kg.flat[flat_index] = remaining
-            self.biomass_kg_m2.flat[flat_index] = (
+            biomass = (
                 remaining / (25 * fraction) if fraction else 0
             )
+            self.biomass_kg_m2.flat[flat_index] = biomass
+            canonical_remaining = biomass * 25 * fraction
+            self.resource_kg.flat[flat_index] = canonical_remaining
+            consumed[flat_index] = available - canonical_remaining
             changed = True
         if changed:
             self.vegetation_revision += 1

@@ -24,6 +24,11 @@ _NEIGHBORS = (
     (1, 1),
 )
 
+_EDGE_WALKABILITY_CACHE: dict[
+    tuple[int, tuple, float],
+    dict[tuple[int, int], bool],
+] = {}
+
 
 @dataclass(frozen=True)
 class BankAccessPoint:
@@ -53,6 +58,8 @@ class GridNavigator:
         self.geography = geography
         self.water = water
         self.clearance_m = clearance_m
+        cache_key = (id(geography), water.water_bodies, clearance_m)
+        self._edge_walkability = _EDGE_WALKABILITY_CACHE.setdefault(cache_key, {})
 
     def cell_waypoint(self, flat_index: int) -> Point2:
         rows, columns = self.geography.shape
@@ -133,7 +140,12 @@ class GridNavigator:
                 ):
                     continue
                 neighbor_point = self.cell_waypoint(neighbor)
-                if not self.segment_is_walkable(current_point, neighbor_point):
+                if not self._grid_edge_is_walkable(
+                    current,
+                    neighbor,
+                    current_point,
+                    neighbor_point,
+                ):
                     continue
                 step = math.hypot(row_offset, column_offset)
                 step *= 1 + float(self.geography.water_fraction[row, column])
@@ -145,6 +157,20 @@ class GridNavigator:
                 heuristic = _distance(neighbor_point, goal_waypoint) / self.geography.cell_size_m
                 heapq.heappush(open_set, (candidate_cost + heuristic, heuristic, neighbor))
         return None
+
+    def _grid_edge_is_walkable(
+        self,
+        first_index: int,
+        second_index: int,
+        first: Point2,
+        second: Point2,
+    ) -> bool:
+        key = (min(first_index, second_index), max(first_index, second_index))
+        result = self._edge_walkability.get(key)
+        if result is None:
+            result = self.segment_is_walkable(first, second)
+            self._edge_walkability[key] = result
+        return result
 
     def _diagonal_is_open(
         self,
@@ -159,11 +185,15 @@ class GridNavigator:
             return False
         current = self.cell_waypoint(self.geography.flat_index(row, column))
         return (
-            self.segment_is_walkable(
+            self._grid_edge_is_walkable(
+                self.geography.flat_index(row, column),
+                self.geography.flat_index(*first),
                 current,
                 self.cell_waypoint(self.geography.flat_index(*first)),
             )
-            and self.segment_is_walkable(
+            and self._grid_edge_is_walkable(
+                self.geography.flat_index(row, column),
+                self.geography.flat_index(*second),
                 current,
                 self.cell_waypoint(self.geography.flat_index(*second)),
             )
@@ -237,24 +267,25 @@ def advance_route(
         raise ValueError("distance_m must be finite and non-negative")
     if not creature.alive:
         return MovementResult(0, distance_m, True, False)
-    remaining = distance_m
-    moved = 0.0
-    while creature.waypoint_index < len(creature.path):
-        try:
-            waypoint = navigator.cell_waypoint(creature.path[creature.waypoint_index])
-        except (IndexError, ValueError):
+    if not creature.route_validated:
+        if not _remaining_route_is_walkable(creature, navigator):
             creature.path = ()
             creature.waypoint_index = 0
-            return MovementResult(moved, remaining, False, True)
+            return MovementResult(0, distance_m, False, True)
+        creature.route_validated = True
+    remaining = distance_m
+    moved = 0.0
+    while True:
+        waypoint = _next_route_point(creature, navigator)
+        if waypoint is None:
+            break
         start = (creature.x_m, creature.z_m)
         waypoint_distance = _distance(start, waypoint)
         if waypoint_distance <= 1e-12:
-            creature.waypoint_index += 1
-            continue
-        if not navigator.segment_is_walkable(start, waypoint):
-            creature.path = ()
-            creature.waypoint_index = 0
-            return MovementResult(moved, remaining, False, True)
+            if creature.waypoint_index < len(creature.path):
+                creature.waypoint_index += 1
+                continue
+            break
         step = min(remaining, waypoint_distance)
         ratio = step / waypoint_distance
         creature.x_m += (waypoint[0] - creature.x_m) * ratio
@@ -265,16 +296,56 @@ def advance_route(
         remaining -= step
         if step == waypoint_distance:
             creature.x_m, creature.z_m = waypoint
-            creature.waypoint_index += 1
+            if creature.waypoint_index < len(creature.path):
+                creature.waypoint_index += 1
+            else:
+                break
         if remaining <= 1e-12:
             remaining = 0.0
             break
     return MovementResult(
         moved_distance_m=moved,
         remaining_distance_m=remaining,
-        reached_end=creature.waypoint_index >= len(creature.path),
+        reached_end=_next_route_point(creature, navigator) is None,
         needs_replan=False,
     )
+
+
+def _remaining_route_is_walkable(
+    creature: CreatureState,
+    navigator: GridNavigator,
+) -> bool:
+    points = [(creature.x_m, creature.z_m)]
+    try:
+        points.extend(
+            navigator.cell_waypoint(index)
+            for index in creature.path[creature.waypoint_index:]
+        )
+    except (IndexError, ValueError):
+        return False
+    if creature.target_x_m is not None and creature.target_z_m is not None:
+        target = (creature.target_x_m, creature.target_z_m)
+        if not points or _distance(points[-1], target) > 1e-12:
+            points.append(target)
+    return all(
+        navigator.segment_is_walkable(first, second)
+        for first, second in zip(points, points[1:])
+    )
+
+
+def _next_route_point(
+    creature: CreatureState,
+    navigator: GridNavigator,
+) -> Point2 | None:
+    if creature.waypoint_index < len(creature.path):
+        try:
+            return navigator.cell_waypoint(creature.path[creature.waypoint_index])
+        except (IndexError, ValueError):
+            return None
+    if creature.target_x_m is None or creature.target_z_m is None:
+        return None
+    target = (creature.target_x_m, creature.target_z_m)
+    return target if _distance((creature.x_m, creature.z_m), target) > 1e-12 else None
 
 
 def _reconstruct(parents: dict[int, int], current: int) -> tuple[int, ...]:

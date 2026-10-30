@@ -57,11 +57,38 @@ class RuleBasedController:
         if observation.at_food and observation.energy < 0.80:
             return CreatureIntent(IntentKind.EAT, target_cell=observation.target_cell)
         if observation.hydration < 0.35 or continuing_water:
+            if (
+                observation.target_valid
+                and observation.target_kind == "water"
+                and observation.target_x_m is not None
+                and observation.target_z_m is not None
+            ):
+                return CreatureIntent(
+                    IntentKind.SEEK_WATER,
+                    observation.target_cell,
+                    observation.target_x_m,
+                    observation.target_z_m,
+                )
             if observation.bank_points:
                 _, x_m, z_m, cell_index, _ = observation.bank_points[0]
                 return CreatureIntent(IntentKind.SEEK_WATER, cell_index, x_m, z_m)
             return CreatureIntent(IntentKind.IDLE)
         if observation.energy < 0.40 or continuing_food:
+            current_food = next(
+                (
+                    candidate
+                    for candidate in observation.food
+                    if candidate.flat_index == observation.target_cell
+                ),
+                None,
+            )
+            if observation.target_valid and current_food is not None:
+                return CreatureIntent(
+                    IntentKind.SEEK_FOOD,
+                    current_food.flat_index,
+                    current_food.x_m,
+                    current_food.z_m,
+                )
             if observation.food:
                 target = observation.food[0]
                 return CreatureIntent(
@@ -77,6 +104,20 @@ class RuleBasedController:
             and observation.stamina < 0.75
         ):
             return CreatureIntent(IntentKind.REST)
+        if (
+            observation.behavior is BehaviorState.EXPLORE
+            and observation.target_valid
+            and not observation.at_target
+            and observation.target_cell is not None
+            and observation.target_x_m is not None
+            and observation.target_z_m is not None
+        ):
+            return CreatureIntent(
+                IntentKind.EXPLORE,
+                observation.target_cell,
+                observation.target_x_m,
+                observation.target_z_m,
+            )
         return self._explore(observation, rng)
 
     @staticmethod
