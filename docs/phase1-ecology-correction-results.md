@@ -56,4 +56,12 @@ Flux columns are integrated changes in normalized mean soil moisture. The 75–8
 
 ## Sky A/B and verification
 
-Pending Task 3 browser captures and final suite results.
+The A-side capture showed the diagonal boundary with only 7% cloud cover. The old layer was a 140 m square whose minimum opacity remained 0.08 even at zero cloud cover. The corrected layer is a 300 m circle with a radial UV fade; opacity is `0.42 × cloud_cover` and the mesh is hidden at zero.
+
+- Before: [night-stable-medium.png](screenshots/phase1/night-stable-medium.png)
+- After, night/rain at 93% clouds: [night-clouds-after.png](screenshots/phase1/night-clouds-after.png)
+- After, daylight/rain at 49% clouds: [day-clouds-after.png](screenshots/phase1/day-clouds-after.png)
+
+No finite diagonal boundary is visible in either corrected capture. The circle adds only 62 triangles relative to the old two-triangle plane and does not add a material or draw call.
+
+Final suite results are recorded after Task 4.

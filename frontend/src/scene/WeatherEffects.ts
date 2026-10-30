@@ -42,9 +42,9 @@ export function createWeatherEffects(
     vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
     fragmentShader: `varying vec2 vUv; uniform float opacity; uniform float time;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      void main(){vec2 p=vUv*8.0+vec2(time*0.01,0.0);float n=hash(floor(p));float edge=smoothstep(0.15,0.5,n)*smoothstep(0.0,0.18,min(min(vUv.x,vUv.y),min(1.0-vUv.x,1.0-vUv.y)));gl_FragColor=vec4(vec3(0.72),opacity*edge);}`,
+      void main(){vec2 p=vUv*12.0+vec2(time*0.01,0.0);float n=hash(floor(p));float radial=length(vUv-vec2(0.5));float edge=smoothstep(0.15,0.5,n)*(1.0-smoothstep(0.3,0.5,radial));gl_FragColor=vec4(vec3(0.72),opacity*edge);}`,
   })
-  const cloud = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), cloudMaterial)
+  const cloud = new THREE.Mesh(new THREE.CircleGeometry(150, 64), cloudMaterial)
   cloud.rotation.x = Math.PI / 2
   cloud.position.y = 28
   group.add(cloud)
@@ -65,6 +65,7 @@ export function createWeatherEffects(
     group,
     camera,
     rain,
+    cloud,
     lightning,
     get particleCount() { return particleCount },
     get animationOffset() { return animationOffset },
@@ -76,7 +77,8 @@ export function createWeatherEffects(
       particleCount = Math.round(capacity * THREE.MathUtils.clamp(state.precipitationMmH / 12, 0, 1))
       rainGeometry.setDrawRange(0, particleCount * 2)
       rain.visible = particleCount > 0
-      cloudMaterial.uniforms.opacity.value = 0.08 + state.cloudCover * 0.42
+      cloudMaterial.uniforms.opacity.value = state.cloudCover * 0.42
+      cloud.visible = state.cloudCover > 0.001
       windSpeed = state.windSpeedMS
       windDirection = state.windDirectionRad
       if (state.lightningEventId > lastLightningEvent) {

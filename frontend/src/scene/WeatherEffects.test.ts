@@ -36,6 +36,20 @@ describe('local weather effects', () => {
     effects.dispose()
   })
 
+  it('hides clear clouds and fades a radial layer without square edges', () => {
+    const effects = createWeatherEffects(new THREE.Scene(), new THREE.PerspectiveCamera(), 'medium')
+    effects.apply({ ...rain, cloudCover: 0, precipitationMmH: 0 })
+    expect(effects.cloud.visible).toBe(false)
+    expect(effects.cloud.geometry).toBeInstanceOf(THREE.CircleGeometry)
+
+    effects.apply({ ...rain, cloudCover: 0.5 })
+    expect(effects.cloud.visible).toBe(true)
+    const material = effects.cloud.material as THREE.ShaderMaterial
+    expect(material.uniforms.opacity.value).toBeCloseTo(0.21)
+    expect(material.fragmentShader).toContain('1.0-smoothstep(0.3,0.5')
+    effects.dispose()
+  })
+
   it('flashes each lightning event once and disposes owned resources', () => {
     const effects = createWeatherEffects(new THREE.Scene(), new THREE.PerspectiveCamera(), 'high')
     const geometry = effects.rain.geometry
