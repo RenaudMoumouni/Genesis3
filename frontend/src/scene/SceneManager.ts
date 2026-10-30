@@ -29,6 +29,7 @@ export interface EcosystemVisualState {
   weather: WeatherSnapshot
   static: StaticSpatialSnapshot
   dynamic: DynamicSpatialSnapshot
+  connectionGeneration: number
 }
 
 export function qualityPresetFromSearch(search: string): QualityPreset {
@@ -159,8 +160,9 @@ export class SceneManager {
     this.water = water
     this.vegetation = vegetation
     if (this.latestVisualState) {
-      terrain.applyEcology(this.latestVisualState.static, this.latestVisualState.dynamic)
+      terrain.applyEcology(this.latestVisualState.static, this.latestVisualState.dynamic, this.latestVisualState.connectionGeneration)
       vegetation.applyEcology(this.latestVisualState.static, this.latestVisualState.dynamic)
+      vegetation.applyWind(this.latestVisualState.weather.windSpeedMS, this.latestVisualState.weather.windDirectionRad)
     }
     this.scene.add(terrain.mesh, water.group, vegetation.group)
   }
@@ -181,7 +183,7 @@ export class SceneManager {
     const deltaSeconds = this.lastFrameTime ? Math.min((now - this.lastFrameTime) / 1000, 0.1) : 0
     this.lastFrameTime = now
     this.cam.update()
-    this.vegetation.update(this.cam.camera)
+    this.vegetation.update(this.cam.camera, deltaSeconds, this.paused)
     this.water.update(deltaSeconds)
     this.weatherEffects.update(deltaSeconds, this.paused)
     this.renderer.render(this.scene, this.cam.camera)
@@ -217,10 +219,11 @@ export class SceneManager {
     this.latestVisualState = state
     const weather: WeatherVisualState = { ...state.weather, dayFraction: state.dayFraction, paused: state.paused }
     this.sky.applyWeather(weather)
-    this.weatherEffects.apply(state.weather)
+    this.weatherEffects.apply(state.weather, state.connectionGeneration)
     this.paused = state.paused
-    this.terrain.applyEcology(state.static, state.dynamic)
+    this.terrain.applyEcology(state.static, state.dynamic, state.connectionGeneration)
     this.vegetation.applyEcology(state.static, state.dynamic)
+    this.vegetation.applyWind(state.weather.windSpeedMS, state.weather.windDirectionRad)
     this.renderer.toneMappingExposure = this.sky.exposure
   }
 

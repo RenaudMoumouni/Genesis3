@@ -78,7 +78,6 @@ export function createSky(scene: THREE.Scene): SkyResult {
     ambientLight: hemi,
     get exposure() { return exposure },
     applyWeather(state) {
-      if (state.paused) return
       const lighting = weatherLightingFor(state)
       dir.intensity = lighting.sunIntensity
       dir.color.copy(lighting.sunColor)

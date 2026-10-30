@@ -159,3 +159,19 @@ def test_engine_invalid_load_does_not_replace_live_world():
 def test_scheduler_catches_up_every_overdue_fixed_tick():
     assert _ticks_due(now=1.035, deadline=1.0, interval=0.01) == 4
     assert _ticks_due(now=0.999, deadline=1.0, interval=0.01) == 0
+
+
+def test_running_engine_loads_paused_world_without_advancing_it():
+    target = SimulationEngine(seed=7)
+    target.run_headless(250)
+    target.enqueue("pause")
+    saved = target.get_state()
+
+    engine = SimulationEngine(seed=42)
+    engine.start()
+    engine.load_state(saved)
+    time.sleep(0.1)
+    engine.stop()
+
+    assert engine.paused is True
+    assert engine.world.tick_count == 250

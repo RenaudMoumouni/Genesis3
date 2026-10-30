@@ -61,7 +61,9 @@ class WeatherSystem:
         self.config = config
         self.rng = np.random.default_rng(np.random.SeedSequence([seed, 0x57454154]))
         self._step_seconds = config.elapsed_seconds(config.weather_step_ticks)
+        self._regime_step_seconds = config.elapsed_seconds(config.weather_regime_ticks)
         self._accumulator = Fraction(0)
+        self._regime_accumulator = Fraction(0)
         self._processed_seconds = Fraction(0)
         self._targets: dict[str, float] = {}
         self.state = WeatherState(
@@ -86,15 +88,17 @@ class WeatherSystem:
         while self._accumulator >= self._step_seconds:
             self._accumulator -= self._step_seconds
             self._processed_seconds += self._step_seconds
+            self._regime_accumulator += self._step_seconds
             step_day_fraction = float((self._processed_seconds % 86_400) / 86_400)
+            while self._regime_accumulator >= self._regime_step_seconds:
+                self._regime_accumulator -= self._regime_step_seconds
+                if self.state.episode_remaining_seconds <= 0:
+                    probabilities = _TRANSITIONS[self.state.regime]
+                    next_index = int(self.rng.choice(len(_REGIMES), p=probabilities))
+                    self._begin_episode(_REGIMES[next_index])
             self._advance_step(float(self._step_seconds), step_day_fraction)
 
     def _advance_step(self, elapsed_seconds: float, day_fraction: float) -> None:
-        if self.state.episode_remaining_seconds <= 0:
-            probabilities = _TRANSITIONS[self.state.regime]
-            next_index = int(self.rng.choice(len(_REGIMES), p=probabilities))
-            self._begin_episode(_REGIMES[next_index])
-
         diurnal_temperature = 14 + 6 * math.sin(math.tau * (day_fraction - 0.25))
         temperature_target = diurnal_temperature + self._targets["temperature_anomaly"]
         self.state.temperature_c = _ease(
@@ -159,6 +163,7 @@ class WeatherSystem:
             "state": self.state.to_dict(),
             "targets": dict(self._targets),
             "accumulator": _fraction_dict(self._accumulator),
+            "regime_accumulator": _fraction_dict(self._regime_accumulator),
             "processed_seconds": _fraction_dict(self._processed_seconds),
             "rng_state": self.rng.bit_generator.state,
         }
@@ -169,16 +174,53 @@ class WeatherSystem:
             raise ValueError("Unsupported weather schema")
         state_data = dict(data["state"])
         state_data["regime"] = WeatherRegime(state_data["regime"])
+        _validate_weather_state(state_data)
         system = cls.__new__(cls)
         system.config = config
         system.rng = np.random.default_rng()
         system.rng.bit_generator.state = data["rng_state"]
         system._step_seconds = config.elapsed_seconds(config.weather_step_ticks)
+        system._regime_step_seconds = config.elapsed_seconds(config.weather_regime_ticks)
         system._accumulator = _fraction_from_dict(data["accumulator"])
+        system._regime_accumulator = _fraction_from_dict(
+            data.get("regime_accumulator", {"numerator": 0, "denominator": 1}),
+        )
         system._processed_seconds = _fraction_from_dict(data["processed_seconds"])
         system._targets = {name: float(value) for name, value in data["targets"].items()}
+        if set(system._targets) != set(_target_ranges(state_data["regime"])) or not all(
+            math.isfinite(value) for value in system._targets.values()
+        ):
+            raise ValueError("Invalid weather targets")
+        if not 0 <= system._accumulator < system._step_seconds:
+            raise ValueError("Invalid weather accumulator")
+        if not 0 <= system._regime_accumulator < system._regime_step_seconds:
+            raise ValueError("Invalid weather regime accumulator")
+        if system._processed_seconds < 0:
+            raise ValueError("Invalid processed weather time")
         system.state = WeatherState(**state_data)
         return system
+
+
+def _validate_weather_state(state: dict[str, Any]) -> None:
+    bounds = {
+        "temperature_c": (-50, 60), "relative_humidity": (0, 1),
+        "cloud_cover": (0, 1), "precipitation_mm_h": (0, 60),
+        "wind_speed_m_s": (0, 30), "wind_direction_rad": (0, math.tau),
+        "storm_intensity": (0, 1),
+    }
+    for name, (minimum, maximum) in bounds.items():
+        value = state[name]
+        if not isinstance(value, (int, float)) or not math.isfinite(value) or not minimum <= value <= maximum:
+            raise ValueError(f"Invalid weather field: {name}")
+    remaining = state["episode_remaining_seconds"]
+    duration = state["episode_duration_seconds"]
+    if not all(isinstance(value, (int, float)) and math.isfinite(value) for value in (remaining, duration)):
+        raise ValueError("Invalid weather episode duration")
+    if duration <= 0 or remaining < 0 or remaining > duration:
+        raise ValueError("Invalid weather episode duration")
+    for name in ("revision", "lightning_event_id"):
+        if isinstance(state[name], bool) or not isinstance(state[name], int) or state[name] < 0:
+            raise ValueError(f"Invalid weather field: {name}")
 
 
 def _target_ranges(regime: WeatherRegime) -> dict[str, tuple[float, float]]:

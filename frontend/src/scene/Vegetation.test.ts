@@ -6,6 +6,7 @@ import {
   distanceBucket,
   getVegetationQuality,
   selectAssetKey,
+  windStrengthFor,
 } from './Vegetation'
 import type { NatureAssets } from './AssetLoader'
 
@@ -69,6 +70,12 @@ describe('vegetation render policy', () => {
     expect(medium.density).toBeLessThan(high.density)
     expect(low.treeFarDistance).toBeLessThan(medium.treeFarDistance)
     expect(medium.treeFarDistance).toBeLessThan(high.treeFarDistance)
+  })
+
+  it('bounds visual wind by quality preset', () => {
+    expect(windStrengthFor(0, 'high')).toBe(0)
+    expect(windStrengthFor(30, 'low')).toBeLessThan(windStrengthFor(30, 'high'))
+    expect(windStrengthFor(100, 'high')).toBeLessThanOrEqual(0.35)
   })
 
   it('instantiates every trunk and foliage sub-mesh for each visible tree', () => {

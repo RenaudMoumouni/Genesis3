@@ -90,7 +90,7 @@ export interface TerrainResult {
   mesh: THREE.Mesh
   heightAt: (x: number, z: number) => number
   slopeAt: (x: number, z: number) => number
-  applyEcology: (staticSnapshot: StaticSpatialSnapshot, dynamicSnapshot: DynamicSpatialSnapshot) => void
+  applyEcology: (staticSnapshot: StaticSpatialSnapshot, dynamicSnapshot: DynamicSpatialSnapshot, generation?: number) => void
   dispose: () => void
 }
 
@@ -173,8 +173,8 @@ export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult
     mesh,
     heightAt,
     slopeAt,
-    applyEcology(staticSnapshot, dynamicSnapshot) {
-      ecology.apply(staticSnapshot, dynamicSnapshot)
+    applyEcology(staticSnapshot, dynamicSnapshot, generation) {
+      ecology.apply(staticSnapshot, dynamicSnapshot, generation)
     },
     dispose() {
       geo.dispose()

@@ -59,5 +59,6 @@ describe('ecosystem store', () => {
 
     expect(store.revision).toBe(1)
     expect(store.visualState?.static.revision).toBe(1)
+    expect(store.visualState?.connectionGeneration).toBe(1)
   })
 })

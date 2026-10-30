@@ -110,6 +110,39 @@ def test_weather_roundtrip_continues_exactly():
     assert original.to_dict() == restored.to_dict()
 
 
+def test_regime_decisions_use_configured_cadence():
+    fast = WeatherSystem(seed=42, config=SimulationConfig(weather_regime_ticks=20))
+    slow = WeatherSystem(seed=42, config=SimulationConfig(weather_regime_ticks=500))
+    fast.state.episode_remaining_seconds = 0
+    slow.state.episode_remaining_seconds = 0
+
+    fast.advance(Fraction(72), 0.5)
+    slow.advance(Fraction(72), 0.5)
+
+    assert fast.state.episode_remaining_seconds > 0
+    assert slow.state.episode_remaining_seconds == 0
+
+
+def test_weather_restore_rejects_non_finite_and_invalid_duration():
+    source = WeatherSystem(seed=42, config=SimulationConfig()).to_dict()
+    source["state"]["temperature_c"] = float("nan")
+    try:
+        WeatherSystem.from_dict(source, SimulationConfig())
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("non-finite weather save was accepted")
+
+    source = WeatherSystem(seed=42, config=SimulationConfig()).to_dict()
+    source["state"]["episode_remaining_seconds"] = -1
+    try:
+        WeatherSystem.from_dict(source, SimulationConfig())
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("negative episode duration was accepted")
+
+
 def test_lightning_ids_are_monotonic_and_only_change_during_storms():
     system = WeatherSystem(seed=42, config=SimulationConfig())
     previous = 0

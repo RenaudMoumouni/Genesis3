@@ -16,17 +16,17 @@ and reconnect cleanly instead of blocking the broadcast loop.
 
 Three.js consumes snapshots without simulating ecology. It renders
 authoritative day/night lighting, local preset-bounded rain (400/1,000/2,000
-streaks), procedural cloud cover, wind direction, lightning flashes, one
+streaks), procedural cloud cover, lightweight vegetation wind, lightning flashes, one
 40 × 40 ecology texture, and biomass/biome-conditioned existing vegetation.
 
 ## Automated and Scientific Validation
 
-- Backend: **123 passed**.
-- Frontend: **67 passed** across 15 files.
-- Production build: passed; JavaScript 773.56 kB minified / 210.30 kB gzip.
-- 30 simulated days: **11.232 s** headless.
-- 90 simulated days: **27.960 s** cumulative; SHA-256
-  `98192e92da31c065c0ea8b3bef8e74d5363be5de4566bf34f4907d89e4448296`.
+- Backend: **126 passed**.
+- Frontend: **69 passed** across 15 files.
+- Production build: passed; JavaScript 775.22 kB minified / 210.79 kB gzip.
+- 30 simulated days: **3.349 s** headless.
+- 90 simulated days: **9.571 s**; SHA-256
+  `c7e0ec3bb053b03c32f614e3df5b097698d9a10282c590c28bd534fa497271ac`.
 - Long runs verify finite bounded arrays, multiple weather regimes, rain/soil
   response, biomass growth and loss, same-seed equality, and exact save/restore.
 - Threaded 5× after catch-up scheduling: **299 ticks / 3.002 s = 99.6 ticks/s**.

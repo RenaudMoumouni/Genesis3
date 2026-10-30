@@ -28,6 +28,11 @@ export function getVegetationQuality(preset: VegetationQualityPreset): Vegetatio
   return QUALITY[preset]
 }
 
+export function windStrengthFor(speedMS: number, preset: VegetationQualityPreset): number {
+  const maximum = { low: 0.12, medium: 0.22, high: 0.35 }[preset]
+  return THREE.MathUtils.clamp(speedMS / 30, 0, 1) * maximum
+}
+
 export type DistanceBucket = 'near' | 'far' | 'hidden'
 
 export function distanceBucket(distance: number, quality: VegetationQuality): DistanceBucket {
@@ -58,7 +63,8 @@ type VegetationRenderCategory = 'trees' | 'grass' | 'rocks'
 
 export interface VegetationResult {
   group: THREE.Group
-  update: (camera: THREE.Camera) => void
+  update: (camera: THREE.Camera, deltaSeconds?: number, paused?: boolean) => void
+  applyWind: (speedMS: number, directionRad: number) => void
   applyEcology: (staticSnapshot: StaticSpatialSnapshot, dynamicSnapshot: DynamicSpatialSnapshot) => void
   dispose: () => void
 }
@@ -89,6 +95,14 @@ export function createVegetation(
     rocks: createPools(models.rocks!, rockInstances.length, false, 'rocks'),
   }
   for (const list of Object.values(pools)) for (const pool of list) group.add(pool.mesh)
+  const windUniforms = new Set<WindUniforms>()
+  for (const [name, list] of Object.entries(pools)) {
+    if (name === 'rocks') continue
+    for (const pool of list) {
+      const materials = Array.isArray(pool.mesh.material) ? pool.mesh.material : [pool.mesh.material]
+      materials.forEach((material) => windUniforms.add(configureWindMaterial(material)))
+    }
+  }
 
   const dummy = new THREE.Object3D()
   const counts = new Map<THREE.InstancedMesh, number>()
@@ -121,7 +135,8 @@ export function createVegetation(
     }
   }
 
-  function update(camera: THREE.Camera) {
+  function update(camera: THREE.Camera, deltaSeconds = 0, paused = false) {
+    if (!paused) windUniforms.forEach((uniforms) => { uniforms.time.value += deltaSeconds })
     if (lastCameraPosition.distanceToSquared(camera.position) < 16) return
     lastCameraPosition.copy(camera.position)
     counts.clear()
@@ -179,6 +194,13 @@ export function createVegetation(
   return {
     group,
     update,
+    applyWind(speedMS, directionRad) {
+      const strength = windStrengthFor(speedMS, preset)
+      windUniforms.forEach((uniforms) => {
+        uniforms.strength.value = strength
+        uniforms.direction.value.set(Math.cos(directionRad), Math.sin(directionRad))
+      })
+    },
     applyEcology(staticSnapshot, dynamicSnapshot) {
       staticEcology = staticSnapshot
       dynamicEcology = dynamicSnapshot
@@ -196,6 +218,35 @@ export function createVegetation(
       }
     },
   }
+}
+
+interface WindUniforms {
+  time: { value: number }
+  strength: { value: number }
+  direction: { value: THREE.Vector2 }
+}
+
+function configureWindMaterial(material: THREE.Material): WindUniforms {
+  const existing = material.userData.genesisWind as WindUniforms | undefined
+  if (existing) return existing
+  const uniforms: WindUniforms = {
+    time: { value: 0 }, strength: { value: 0 }, direction: { value: new THREE.Vector2(1, 0) },
+  }
+  const previous = material.onBeforeCompile
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer)
+    Object.assign(shader.uniforms, {
+      genesisWindTime: uniforms.time,
+      genesisWindStrength: uniforms.strength,
+      genesisWindDirection: uniforms.direction,
+    })
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float genesisWindTime; uniform float genesisWindStrength; uniform vec2 genesisWindDirection;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat genesisWindWeight = smoothstep(0.0, 3.0, max(position.y, 0.0));\nfloat genesisWindWave = sin(genesisWindTime * 2.0 + position.y * 1.7 + position.x * 0.4);\ntransformed.xz += genesisWindDirection * genesisWindWave * genesisWindStrength * genesisWindWeight;')
+  }
+  material.userData.genesisWind = uniforms
+  material.needsUpdate = true
+  return uniforms
 }
 
 function createPools(

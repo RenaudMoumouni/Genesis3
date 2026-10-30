@@ -32,4 +32,12 @@ describe('ecology grid texture', () => {
     expect(bytes[0]).toBe(128)
     result.dispose()
   })
+
+  it('accepts lower revisions after a new connection generation', () => {
+    const result = createEcologyTexture(40, 40)
+    const [staticSnapshot, dynamic] = snapshots(8)
+    expect(result.apply(staticSnapshot, dynamic, 1)).toBe(true)
+    expect(result.apply({ ...staticSnapshot, revision: 1 }, { ...dynamic, revision: 1 }, 2)).toBe(true)
+    result.dispose()
+  })
 })

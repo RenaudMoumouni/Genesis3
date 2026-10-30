@@ -29,10 +29,16 @@ export function createEcologyTexture(width: number, height: number) {
   texture.needsUpdate = true
   let staticRevision = -1
   let dynamicRevision = -1
+  let connectionGeneration = -1
 
   return {
     texture,
-    apply(staticSnapshot: StaticSpatialSnapshot, dynamicSnapshot: DynamicSpatialSnapshot) {
+    apply(staticSnapshot: StaticSpatialSnapshot, dynamicSnapshot: DynamicSpatialSnapshot, generation = 0) {
+      if (generation !== connectionGeneration) {
+        connectionGeneration = generation
+        staticRevision = -1
+        dynamicRevision = -1
+      }
       if (staticSnapshot.revision < staticRevision || dynamicSnapshot.revision <= dynamicRevision) return false
       for (let index = 0; index < width * height; index++) {
         bytes[index * 4] = byte(dynamicSnapshot.soilMoisture[index])

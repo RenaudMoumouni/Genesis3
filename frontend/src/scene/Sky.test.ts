@@ -46,13 +46,16 @@ describe('authoritative weather lighting', () => {
     expect(storm.fogDensity).toBeGreaterThan(clearNoon.fogDensity)
   })
 
-  it('does not change lights while paused', () => {
+  it('applies an authoritative paused snapshot without advancing animation', () => {
     const scene = new THREE.Scene()
     const sky = createSky(scene)
     sky.applyWeather({ ...clear, dayFraction: 0.5 })
     const intensity = sky.light.intensity
     sky.applyWeather({ ...clear, dayFraction: 0, paused: true })
-    expect(sky.light.intensity).toBe(intensity)
+    expect(sky.light.intensity).not.toBe(intensity)
+    const pausedIntensity = sky.light.intensity
+    sky.applyWeather({ ...clear, dayFraction: 0, paused: true })
+    expect(sky.light.intensity).toBe(pausedIntensity)
     sky.dispose()
   })
 })

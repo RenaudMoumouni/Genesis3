@@ -10,6 +10,7 @@ import type {
 
 export const useEcosystemStore = defineStore('ecosystem', () => {
   const revision = shallowRef(-1)
+  const connectionGeneration = shallowRef(0)
   const weather = shallowRef<WeatherSnapshot | null>(null)
   const summary = shallowRef<EcosystemSummarySnapshot | null>(null)
   const staticSpatial = shallowRef<StaticSpatialSnapshot | null>(null)
@@ -22,6 +23,7 @@ export const useEcosystemStore = defineStore('ecosystem', () => {
           summary: summary.value,
           static: staticSpatial.value,
           dynamic: dynamicSpatial.value,
+          connectionGeneration: connectionGeneration.value,
         }
       : null
   ))
@@ -41,6 +43,7 @@ export const useEcosystemStore = defineStore('ecosystem', () => {
 
   function beginConnection() {
     reset()
+    connectionGeneration.value += 1
   }
 
   function reset() {
@@ -52,7 +55,7 @@ export const useEcosystemStore = defineStore('ecosystem', () => {
   }
 
   return {
-    revision, weather, summary, staticSpatial, dynamicSpatial, visualState,
+    revision, connectionGeneration, weather, summary, staticSpatial, dynamicSpatial, visualState,
     applySnapshot, beginConnection, reset,
   }
 })

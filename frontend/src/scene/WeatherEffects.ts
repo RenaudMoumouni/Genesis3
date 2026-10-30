@@ -59,6 +59,7 @@ export function createWeatherEffects(
   let windSpeed = 0
   let windDirection = 0
   let lastLightningEvent = 0
+  let connectionGeneration = -1
 
   return {
     group,
@@ -67,7 +68,11 @@ export function createWeatherEffects(
     lightning,
     get particleCount() { return particleCount },
     get animationOffset() { return animationOffset },
-    apply(state: WeatherSnapshot) {
+    apply(state: WeatherSnapshot, generation = 0) {
+      if (generation !== connectionGeneration) {
+        connectionGeneration = generation
+        lastLightningEvent = 0
+      }
       particleCount = Math.round(capacity * THREE.MathUtils.clamp(state.precipitationMmH / 12, 0, 1))
       rainGeometry.setDrawRange(0, particleCount * 2)
       rain.visible = particleCount > 0

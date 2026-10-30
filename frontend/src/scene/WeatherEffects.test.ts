@@ -42,10 +42,13 @@ describe('local weather effects', () => {
     const material = effects.rain.material as THREE.Material
     const geometryDispose = vi.spyOn(geometry, 'dispose')
     const materialDispose = vi.spyOn(material, 'dispose')
-    effects.apply({ ...rain, lightningEventId: 4 })
+    effects.apply({ ...rain, lightningEventId: 4 }, 1)
     const first = effects.lightning.intensity
-    effects.apply({ ...rain, lightningEventId: 4 })
+    effects.apply({ ...rain, lightningEventId: 4 }, 1)
     expect(effects.lightning.intensity).toBe(first)
+    effects.update(1, false)
+    effects.apply({ ...rain, lightningEventId: 1 }, 2)
+    expect(effects.lightning.intensity).toBeGreaterThan(0)
     effects.dispose()
     expect(geometryDispose).toHaveBeenCalledOnce()
     expect(materialDispose).toHaveBeenCalledOnce()

@@ -1,3 +1,4 @@
+import math
 import threading
 import time
 from queue import Queue, Empty
@@ -86,7 +87,8 @@ class SimulationEngine:
                 self._stop_event.wait(timeout=deadline - now)
                 continue
             with self._lock:
-                self.world.run_ticks(due)
+                if not self._paused:
+                    self.world.run_ticks(due)
             deadline += due * interval
 
     def get_state(self) -> dict:
@@ -132,11 +134,17 @@ class SimulationEngine:
 
     def load_state(self, data: dict) -> None:
         replacement = WorldState.from_dict(data)
+        speed = float(data.get("speed", 1.0))
+        paused = data.get("paused", False)
+        if not math.isfinite(speed) or speed <= 0:
+            raise ValueError("speed must be finite and positive")
+        if not isinstance(paused, bool):
+            raise ValueError("paused must be a boolean")
         with self._lock:
             self.world = replacement
             self.tick_rate = self.world.config.tick_rate
-        self._speed = data.get("speed", 1.0)
-        self._paused = data.get("paused", False)
+            self._speed = speed
+            self._paused = paused
 
 
 def _ticks_due(now: float, deadline: float, interval: float) -> int:
