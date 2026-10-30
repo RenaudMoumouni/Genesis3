@@ -12,6 +12,8 @@ class SimulationConfig:
     weather_regime_ticks: int = 500
     soil_step_ticks: int = 100
     vegetation_step_ticks: int = 1000
+    creature_population: int = 10
+    creature_decision_ticks: int = 100
     world_data_path: Path | None = None
 
     def __post_init__(self) -> None:
@@ -22,6 +24,8 @@ class SimulationConfig:
             "weather_regime_ticks",
             "soil_step_ticks",
             "vegetation_step_ticks",
+            "creature_population",
+            "creature_decision_ticks",
         ):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:

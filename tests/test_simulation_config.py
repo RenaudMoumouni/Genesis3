@@ -39,6 +39,8 @@ def test_explicit_world_data_path_is_preserved(tmp_path: Path):
         {"weather_regime_ticks": 1.5},
         {"soil_step_ticks": False},
         {"vegetation_step_ticks": 0},
+        {"creature_population": 0},
+        {"creature_decision_ticks": 1.5},
     ],
 )
 def test_config_rejects_non_positive_or_non_integral_values(overrides):

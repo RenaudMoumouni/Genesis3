@@ -49,6 +49,8 @@ class CreatureState:
     distance_traveled_m: float = 0.0
     successful_drinks: int = 0
     behavior_seconds: dict[str, float] = field(default_factory=dict)
+    no_progress_seconds: float = 0.0
+    stuck_reported: bool = False
 
     def __post_init__(self) -> None:
         if not self.id or not self.species_id:
