@@ -5,7 +5,8 @@ import { useEcosystemStore } from '../stores/ecosystem'
 import type { WorldStateMsg, CommandMsg } from '../protocol/messages'
 import { parseEcosystemModule } from '../protocol/ecosystem'
 
-const WS_URL = `ws://${window.location.hostname || 'localhost'}:8001/ws`
+const WS_PORT = import.meta.env.VITE_WS_PORT ?? '8001'
+const WS_URL = `ws://${window.location.hostname || 'localhost'}:${WS_PORT}/ws`
 
 let socket: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null

@@ -313,7 +313,6 @@ class EcosystemSystem:
             )
         if self.grid.vegetation_revision != previous_vegetation:
             self.last_vegetation_weather_revision = self.weather.state.revision
-            self.patches.rebuild(self.grid)
         if self.grid.dynamic_revision != self.stats.revision:
             day_index = tick_count // self.config.ticks_per_day
             self.stats = self.grid.statistics(day_index=day_index, last_tick=tick_count)
@@ -330,6 +329,8 @@ class EcosystemSystem:
         }
 
     def to_public_snapshot(self, include_static: bool, include_dynamic: bool) -> dict:
+        if self.patches.revision != self.grid.vegetation_revision:
+            self.patches.rebuild(self.grid)
         weather = self.weather.state
         snapshot = {
             "schema": 1,

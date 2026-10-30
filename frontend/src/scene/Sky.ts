@@ -17,6 +17,7 @@ export interface WeatherLighting {
   ambientIntensity: number
   exposure: number
   fogDensity: number
+  backgroundIntensity: number
   sunColor: THREE.Color
   fogColor: THREE.Color
   sunPosition: THREE.Vector3
@@ -43,6 +44,7 @@ export function weatherLightingFor(state: WeatherVisualState): WeatherLighting {
     ambientIntensity: Math.max(0.18, (0.2 + 0.72 * daylight) * (0.85 + 0.15 * cloudDarkening)),
     exposure: THREE.MathUtils.clamp(0.62 + 0.48 * daylight - 0.12 * state.stormIntensity, 0.55, 1.15),
     fogDensity: 0.0035 + state.cloudCover * 0.0015 + state.precipitationMmH * 0.00004,
+    backgroundIntensity: 0.08 + daylight * cloudDarkening * 0.92,
     sunColor: new THREE.Color(0xfff2da).lerp(new THREE.Color(0xffa35c), warmth * 0.65),
     fogColor: new THREE.Color(0x17233a).lerp(new THREE.Color(0xc8dce8), daylight * cloudDarkening),
     sunPosition: new THREE.Vector3(Math.cos(angle) * 90, elevation * 90, 35).normalize().multiplyScalar(100),
@@ -88,6 +90,7 @@ export function createSky(scene: THREE.Scene): SkyResult {
       }
       exposure = lighting.exposure
       scene.environmentIntensity = 0.3 + lighting.ambientIntensity * 0.7
+      scene.backgroundIntensity = lighting.backgroundIntensity
     },
     setEnvironment(environment) {
       scene.environment = environment

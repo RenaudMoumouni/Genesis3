@@ -15,23 +15,23 @@ export function createWeatherEffects(
 ) {
   const capacity = PARTICLES[preset]
   const group = new THREE.Group()
-  const positions = new Float32Array(capacity * 3)
+  const positions = new Float32Array(capacity * 6)
   for (let index = 0; index < capacity; index++) {
-    positions[index * 3] = pseudo(index * 3) * 60 - 30
-    positions[index * 3 + 1] = pseudo(index * 3 + 1) * 30 - 10
-    positions[index * 3 + 2] = pseudo(index * 3 + 2) * 60 - 30
+    const x = pseudo(index * 3) * 60 - 30
+    const y = pseudo(index * 3 + 1) * 30 - 10
+    const z = pseudo(index * 3 + 2) * 60 - 30
+    positions.set([x, y, z, x, y - 0.9, z], index * 6)
   }
   const rainGeometry = new THREE.BufferGeometry()
   rainGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   rainGeometry.setDrawRange(0, 0)
-  const rainMaterial = new THREE.PointsMaterial({
+  const rainMaterial = new THREE.LineBasicMaterial({
     color: 0xa8cce0,
-    size: preset === 'low' ? 0.09 : 0.07,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.52,
     depthWrite: false,
   })
-  const rain = new THREE.Points(rainGeometry, rainMaterial)
+  const rain = new THREE.LineSegments(rainGeometry, rainMaterial)
   group.add(rain)
 
   const cloudMaterial = new THREE.ShaderMaterial({
@@ -69,7 +69,7 @@ export function createWeatherEffects(
     get animationOffset() { return animationOffset },
     apply(state: WeatherSnapshot) {
       particleCount = Math.round(capacity * THREE.MathUtils.clamp(state.precipitationMmH / 12, 0, 1))
-      rainGeometry.setDrawRange(0, particleCount)
+      rainGeometry.setDrawRange(0, particleCount * 2)
       rain.visible = particleCount > 0
       cloudMaterial.uniforms.opacity.value = 0.08 + state.cloudCover * 0.42
       windSpeed = state.windSpeedMS

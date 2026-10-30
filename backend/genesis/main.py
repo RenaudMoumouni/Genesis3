@@ -21,6 +21,7 @@ _broadcast_task: asyncio.Task | None = None
 
 DEFAULT_SEED = 42
 BROADCAST_INTERVAL = 1.0 / 20  # 20 Hz max
+CLIENT_SEND_TIMEOUT = 0.5
 
 
 class EcosystemBroadcastGate:
@@ -39,6 +40,17 @@ class EcosystemBroadcastGate:
 _ecosystem_gate = EcosystemBroadcastGate()
 
 
+def _log_background_failure(task: asyncio.Task) -> None:
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error is not None:
+        logger.error(
+            "broadcast loop stopped",
+            exc_info=(type(error), error, error.__traceback__),
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global engine, _broadcast_task, _ecosystem_gate
@@ -46,6 +58,7 @@ async def lifespan(app: FastAPI):
     _ecosystem_gate = EcosystemBroadcastGate()
     engine.start()
     _broadcast_task = asyncio.create_task(_broadcast_loop())
+    _broadcast_task.add_done_callback(_log_background_failure)
     yield
     if _broadcast_task:
         _broadcast_task.cancel()
@@ -92,13 +105,27 @@ async def _broadcast_loop():
             data = msg.model_dump_json()
             stale = []
             for ws in _clients.copy():
-                try:
-                    await ws.send_text(data)
-                except Exception:
+                if not await _send_with_timeout(ws, data):
                     stale.append(ws)
+                    await _close_stale_client(ws)
             for ws in stale:
                 _clients.discard(ws)
         await asyncio.sleep(BROADCAST_INTERVAL)
+
+
+async def _send_with_timeout(ws: WebSocket, data: str, timeout: float = CLIENT_SEND_TIMEOUT) -> bool:
+    try:
+        await asyncio.wait_for(ws.send_text(data), timeout=timeout)
+        return True
+    except Exception:
+        return False
+
+
+async def _close_stale_client(ws: WebSocket) -> None:
+    try:
+        await asyncio.wait_for(ws.close(), timeout=CLIENT_SEND_TIMEOUT)
+    except Exception:
+        pass
 
 
 @app.websocket("/ws")

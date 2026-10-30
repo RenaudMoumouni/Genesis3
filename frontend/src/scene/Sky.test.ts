@@ -33,6 +33,7 @@ describe('authoritative weather lighting', () => {
     expect(midnight.sunIntensity).toBeGreaterThanOrEqual(0.02)
     expect(noon.sunIntensity).toBeGreaterThan(sunrise.sunIntensity)
     expect(noon.ambientIntensity).toBeGreaterThan(midnight.ambientIntensity)
+    expect(noon.backgroundIntensity).toBeGreaterThan(midnight.backgroundIntensity)
     expect(noon.exposure).toBeLessThanOrEqual(1.15)
     expect(midnight.exposure).toBeGreaterThanOrEqual(0.55)
   })

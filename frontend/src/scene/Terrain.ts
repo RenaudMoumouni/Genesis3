@@ -159,8 +159,8 @@ export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult
       .replace('#include <common>', '#include <common>\nuniform sampler2D ecologyMap;\nvarying vec2 vEcologyUv;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec4 ecology = texture2D(ecologyMap, vEcologyUv);
-        vec3 biomeTint = mix(vec3(0.82, 0.76, 0.58), vec3(0.55, 0.88, 0.48), ecology.b);
-        biomeTint = mix(biomeTint, vec3(0.36, 0.55, 0.42), ecology.r * 0.35);
+        vec3 biomeTint = mix(vec3(0.96, 0.90, 0.82), vec3(0.80, 1.06, 0.76), ecology.b);
+        biomeTint = mix(biomeTint, vec3(0.76, 0.91, 0.82), ecology.r * 0.22);
         diffuseColor.rgb *= biomeTint;`)
   }
   mat.customProgramCacheKey = () => 'genesis-ecology-v1'

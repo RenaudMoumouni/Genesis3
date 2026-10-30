@@ -2,7 +2,7 @@ import pytest
 from httpx import AsyncClient, ASGITransport
 from fastapi.testclient import TestClient
 
-from genesis.main import EcosystemBroadcastGate, app
+from genesis.main import EcosystemBroadcastGate, _close_stale_client, _send_with_timeout, app
 from genesis.simulation.engine import SimulationEngine
 
 
@@ -53,3 +53,21 @@ def test_network_projection_does_not_mutate_simulation_state():
     engine.get_network_state()
 
     assert engine.get_state() == before
+
+
+@pytest.mark.asyncio
+async def test_slow_websocket_cannot_block_broadcast_loop():
+    class SlowSocket:
+        closed = False
+
+        async def send_text(self, data):
+            import asyncio
+            await asyncio.sleep(1)
+
+        async def close(self):
+            self.closed = True
+
+    socket = SlowSocket()
+    assert await _send_with_timeout(socket, "state", timeout=0.001) is False
+    await _close_stale_client(socket)
+    assert socket.closed is True

@@ -168,12 +168,12 @@ export function createVegetation(
     const index = cellIndexAt(item.x, item.z, ECOLOGY_GRID)
     if (index === null || staticEcology.biomeId[index] === 0) return null
     if (kind === 'rock') return { scale: 1, condition: 1 }
-    const biomass = THREE.MathUtils.clamp(dynamicEcology.biomassKgM2[index] / 5, 0, 1)
+    const biomass = THREE.MathUtils.clamp(dynamicEcology.biomassKgM2[index] / 2.5, 0, 1)
     const condition = dynamicEcology.plantCondition[index]
     const biome = staticEcology.biomeId[index]
-    const habitat = kind === 'tree' ? (biome === 3 ? 1 : 0.45) : (biome === 2 ? 1 : 0.55)
+    const habitat = kind === 'tree' ? (biome === 3 ? 1 : 0.75) : (biome === 2 ? 1 : 0.7)
     if (biomass * habitat < 0.08) return null
-    return { scale: (0.3 + 0.7 * biomass) * habitat, condition }
+    return { scale: (0.45 + 0.55 * biomass) * habitat, condition }
   }
 
   return {
