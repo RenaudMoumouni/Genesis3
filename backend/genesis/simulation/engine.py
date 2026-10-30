@@ -72,15 +72,22 @@ class SimulationEngine:
         self._thread = None
 
     def _run_loop(self) -> None:
+        deadline = time.monotonic()
         while not self._stop_event.is_set():
             self._process_commands()
             if self._paused:
                 self._stop_event.wait(timeout=0.01)
+                deadline = time.monotonic()
+                continue
+            interval = 1.0 / (self.tick_rate * self._speed)
+            now = time.monotonic()
+            due = _ticks_due(now, deadline, interval)
+            if due == 0:
+                self._stop_event.wait(timeout=deadline - now)
                 continue
             with self._lock:
-                self.world.tick()
-            interval = 1.0 / (self.tick_rate * self._speed)
-            self._stop_event.wait(timeout=interval)
+                self.world.run_ticks(due)
+            deadline += due * interval
 
     def get_state(self) -> dict:
         with self._lock:
@@ -130,3 +137,9 @@ class SimulationEngine:
             self.tick_rate = self.world.config.tick_rate
         self._speed = data.get("speed", 1.0)
         self._paused = data.get("paused", False)
+
+
+def _ticks_due(now: float, deadline: float, interval: float) -> int:
+    if now < deadline:
+        return 0
+    return int((now - deadline) // interval) + 1

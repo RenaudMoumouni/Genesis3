@@ -1,5 +1,5 @@
 import time
-from genesis.simulation.engine import SimulationEngine
+from genesis.simulation.engine import SimulationEngine, _ticks_due
 from genesis.simulation.config import SimulationConfig
 
 
@@ -154,3 +154,8 @@ def test_engine_invalid_load_does_not_replace_live_world():
         raise AssertionError("corrupt ecosystem save must be rejected")
 
     assert engine.get_state() == before
+
+
+def test_scheduler_catches_up_every_overdue_fixed_tick():
+    assert _ticks_due(now=1.035, deadline=1.0, interval=0.01) == 4
+    assert _ticks_due(now=0.999, deadline=1.0, interval=0.01) == 0
