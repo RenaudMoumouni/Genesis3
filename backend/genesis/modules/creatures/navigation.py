@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import heapq
 import math
+from dataclasses import dataclass
 
+from genesis.modules.creatures.state import CreatureState
 from genesis.modules.geography import (
     GridGeography,
     Point2,
@@ -21,6 +23,22 @@ _NEIGHBORS = (
     (1, -1),
     (1, 1),
 )
+
+
+@dataclass(frozen=True)
+class BankAccessPoint:
+    water_body_id: str
+    x_m: float
+    z_m: float
+    cell_index: int
+
+
+@dataclass(frozen=True)
+class MovementResult:
+    moved_distance_m: float
+    remaining_distance_m: float
+    reached_end: bool
+    needs_replan: bool
 
 
 class GridNavigator:
@@ -164,6 +182,99 @@ class GridNavigator:
             and bounds.min_x <= x_m < bounds.max_x
             and bounds.min_z <= z_m < bounds.max_z
         )
+
+
+def build_bank_access_points(
+    dataset: WaterDataset,
+    navigator: GridNavigator,
+    sample_interval_m: float = 5.0,
+    offset_m: float = 0.75,
+) -> tuple[BankAccessPoint, ...]:
+    if not math.isfinite(sample_interval_m) or sample_interval_m <= 0:
+        raise ValueError("sample_interval_m must be finite and positive")
+    if not math.isfinite(offset_m) or offset_m <= navigator.clearance_m:
+        raise ValueError("offset_m must exceed the navigation clearance")
+    points: list[BankAccessPoint] = []
+    seen: set[tuple[str, float, float]] = set()
+    for body in dataset.water_bodies:
+        for index, start in enumerate(body.contour):
+            end = body.contour[(index + 1) % len(body.contour)]
+            dx = end[0] - start[0]
+            dz = end[1] - start[1]
+            length = math.hypot(dx, dz)
+            sample_count = max(1, math.ceil(length / sample_interval_m))
+            for sample in range(sample_count):
+                factor = (sample + 0.5) / sample_count
+                x_m = start[0] + factor * dx + offset_m * dz / length
+                z_m = start[1] + factor * dz - offset_m * dx / length
+                key = (body.id, round(x_m, 6), round(z_m, 6))
+                if key in seen or any(
+                    signed_distance_to_contour(x_m, z_m, other.contour)
+                    < navigator.clearance_m
+                    for other in dataset.water_bodies
+                ):
+                    continue
+                cell = navigator.geography.cell_for(x_m, z_m)
+                if cell is None:
+                    continue
+                cell_index = navigator.geography.flat_index(*cell)
+                if not navigator.segment_is_walkable(
+                    navigator.cell_waypoint(cell_index),
+                    (x_m, z_m),
+                ):
+                    continue
+                seen.add(key)
+                points.append(BankAccessPoint(body.id, x_m, z_m, cell_index))
+    return tuple(points)
+
+
+def advance_route(
+    creature: CreatureState,
+    navigator: GridNavigator,
+    distance_m: float,
+) -> MovementResult:
+    if not math.isfinite(distance_m) or distance_m < 0:
+        raise ValueError("distance_m must be finite and non-negative")
+    if not creature.alive:
+        return MovementResult(0, distance_m, True, False)
+    remaining = distance_m
+    moved = 0.0
+    while creature.waypoint_index < len(creature.path):
+        try:
+            waypoint = navigator.cell_waypoint(creature.path[creature.waypoint_index])
+        except (IndexError, ValueError):
+            creature.path = ()
+            creature.waypoint_index = 0
+            return MovementResult(moved, remaining, False, True)
+        start = (creature.x_m, creature.z_m)
+        waypoint_distance = _distance(start, waypoint)
+        if waypoint_distance <= 1e-12:
+            creature.waypoint_index += 1
+            continue
+        if not navigator.segment_is_walkable(start, waypoint):
+            creature.path = ()
+            creature.waypoint_index = 0
+            return MovementResult(moved, remaining, False, True)
+        step = min(remaining, waypoint_distance)
+        ratio = step / waypoint_distance
+        creature.x_m += (waypoint[0] - creature.x_m) * ratio
+        creature.z_m += (waypoint[1] - creature.z_m) * ratio
+        creature.heading_rad = math.atan2(waypoint[0] - start[0], waypoint[1] - start[1])
+        creature.distance_traveled_m += step
+        moved += step
+        remaining -= step
+        if step == waypoint_distance:
+            creature.x_m, creature.z_m = waypoint
+            creature.waypoint_index += 1
+        if remaining <= 1e-12:
+            remaining = 0.0
+            break
+    return MovementResult(
+        moved_distance_m=moved,
+        remaining_distance_m=remaining,
+        reached_end=creature.waypoint_index >= len(creature.path),
+        needs_replan=False,
+    )
 
 
 def _reconstruct(parents: dict[int, int], current: int) -> tuple[int, ...]:

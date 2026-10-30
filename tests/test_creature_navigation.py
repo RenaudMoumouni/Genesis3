@@ -1,13 +1,21 @@
+import math
+
 import numpy as np
 import pytest
 
-from genesis.modules.creatures.navigation import GridNavigator
+from genesis.modules.creatures.navigation import (
+    GridNavigator,
+    advance_route,
+    build_bank_access_points,
+)
+from genesis.modules.creatures.state import CreatureState
 from genesis.modules.geography import (
     GridGeography,
     TerrainBounds,
     WaterDataset,
     build_grid_geography,
     load_water_dataset,
+    signed_distance_to_contour,
 )
 from genesis.simulation.config import SimulationConfig
 
@@ -83,3 +91,92 @@ def test_diagonal_cannot_cut_between_two_blocked_orthogonal_cells():
     dataset = WaterDataset(1, {}, bounds, ())
 
     assert GridNavigator(geography, dataset).plan((2.5, 2.5), (7.5, 7.5)) is None
+
+
+@pytest.mark.parametrize(
+    ("water_body_id", "start"),
+    [
+        ("legacy-southwest-pond", (2.5, 2.5)),
+        ("legacy-southwest-pond", (-97.5, -72.5)),
+        ("central-valley-lake", (2.5, 2.5)),
+        ("central-valley-lake", (-52.5, -17.5)),
+        ("northeast-meadow-pond", (2.5, 2.5)),
+        ("northeast-meadow-pond", (57.5, 72.5)),
+    ],
+)
+def test_bank_access_is_dry_in_bounds_and_reachable(dataset, navigator, water_body_id, start):
+    access_points = build_bank_access_points(dataset, navigator)
+    body = next(body for body in dataset.water_bodies if body.id == water_body_id)
+    candidates = [point for point in access_points if point.water_body_id == water_body_id]
+
+    assert candidates
+    assert all(
+        signed_distance_to_contour(point.x_m, point.z_m, body.contour) >= navigator.clearance_m
+        for point in candidates
+    )
+    route = next(
+        route
+        for point in candidates
+        if (route := navigator.plan(start, (point.x_m, point.z_m))) is not None
+    )
+    assert all(
+        navigator.segment_is_walkable(navigator.cell_waypoint(first), navigator.cell_waypoint(second))
+        for first, second in zip(route, route[1:])
+    )
+
+
+def test_motion_consumes_multiple_waypoints_without_overshoot(navigator):
+    animal = CreatureState(
+        id="herbivore-0001",
+        species_id="roe-deer",
+        x_m=2.5,
+        z_m=2.5,
+        path=(820, 861, 862),
+    )
+
+    result = advance_route(animal, navigator, 20)
+
+    expected_distance = math.sqrt(50) + 5
+    assert result.reached_end
+    assert not result.needs_replan
+    assert result.moved_distance_m == pytest.approx(expected_distance)
+    assert result.remaining_distance_m == pytest.approx(20 - expected_distance)
+    assert (animal.x_m, animal.z_m) == (12.5, 7.5)
+    assert animal.waypoint_index == 3
+    assert animal.heading_rad == pytest.approx(math.pi / 2)
+
+
+def test_motion_stops_partway_without_overshoot(navigator):
+    animal = CreatureState(
+        id="herbivore-0001",
+        species_id="roe-deer",
+        x_m=2.5,
+        z_m=2.5,
+        path=(820, 861),
+    )
+
+    result = advance_route(animal, navigator, 3)
+
+    assert not result.reached_end
+    assert result.remaining_distance_m == 0
+    assert result.moved_distance_m == pytest.approx(3)
+    assert animal.x_m == pytest.approx(2.5 + 3 / math.sqrt(2))
+    assert animal.z_m == pytest.approx(2.5 + 3 / math.sqrt(2))
+
+
+def test_motion_invalidated_segment_stops_and_requests_replan(navigator):
+    animal = CreatureState(
+        id="herbivore-0001",
+        species_id="roe-deer",
+        x_m=-77.5,
+        z_m=-42.5,
+        path=(450,),
+    )
+
+    result = advance_route(animal, navigator, 10)
+
+    assert result.needs_replan
+    assert not result.reached_end
+    assert result.moved_distance_m == 0
+    assert result.remaining_distance_m == 10
+    assert (animal.x_m, animal.z_m) == (-77.5, -42.5)
