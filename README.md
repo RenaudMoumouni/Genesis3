@@ -40,7 +40,20 @@ npm test -- --run
 npm run build
 ```
 
-## Phase 0.5 Scope
+## Phase 1 Dynamic Ecosystem
+
+Python now owns deterministic simulated time, non-cyclic weather episodes, a
+40 × 40 soil/biomass/resource grid, and derived plant-resource patches. The
+additive WebSocket v1 module streams compact weather and summaries at the
+normal world cadence and spatial snapshots at most once per second. Three.js
+renders day/night lighting, local rain, clouds, wind, lightning, terrain
+moisture, and grid-driven vegetation without advancing ecological state.
+
+Use the existing controls for pause and 0.5×/1×/2×/5×. Add `?stats=1` to show
+render statistics; select a preset with `?quality=low|medium|high`. See the
+[Phase 1 validation report](docs/phase1-results.md).
+
+## Phase 0.5 Rendering Foundation
 
 The deterministic simulation, pause/resume, speed controls, and WebSocket v1
 remain intact. The renderer now uses optimized CC0 tree, grass, and rock GLBs,
@@ -52,9 +65,9 @@ triangles, GPU resources, viewport, and the browser-reported GPU. See the
 [Phase 0.5 results](docs/phase05-results.md) and
 [asset provenance](frontend/public/assets/ASSET_LICENSES.md).
 
-### Limitations
+### Remaining limitations
 
 - Water has no planar reflections or refraction pass
-- No day/night cycle
-- Vegetation placement is still frontend-owned pending validated Phase 1 biome data
-- Three.js bundle is ~731 KB minified (197 KB gzip); code-splitting is not yet applied
+- Cloud geometry is a deliberately low-cost local shader layer
+- Vegetation candidate positions remain frontend-owned; Python controls their ecological visibility and condition
+- Three.js bundle is ~774 KB minified (210 KB gzip); code-splitting is not yet applied
