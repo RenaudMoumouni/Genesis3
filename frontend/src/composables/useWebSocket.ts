@@ -2,8 +2,10 @@ import { onUnmounted } from 'vue'
 import { useSimulationStore } from '../stores/simulation'
 import { useConnectionStore } from '../stores/connection'
 import { useEcosystemStore } from '../stores/ecosystem'
+import { useCreatureStore } from '../stores/creatures'
 import type { WorldStateMsg, CommandMsg } from '../protocol/messages'
 import { parseEcosystemModule } from '../protocol/ecosystem'
+import { parseCreatureModule } from '../protocol/creatures'
 
 const WS_PORT = import.meta.env.VITE_WS_PORT ?? '8001'
 const WS_URL = `ws://${window.location.hostname || 'localhost'}:${WS_PORT}/ws`
@@ -17,6 +19,7 @@ function connect() {
   const sim = useSimulationStore()
   const conn = useConnectionStore()
   const ecosystem = useEcosystemStore()
+  const creatures = useCreatureStore()
 
   if (socket && socket.readyState <= WebSocket.OPEN) return
 
@@ -25,6 +28,7 @@ function connect() {
 
   socket.onopen = () => {
     ecosystem.beginConnection()
+    creatures.beginConnection()
     conn.setStatus('connected')
     reconnectDelay = 500
   }
@@ -36,6 +40,8 @@ function connect() {
         sim.updateFromServer(msg)
         const snapshot = parseEcosystemModule(msg.modules.ecosystem)
         if (snapshot) ecosystem.applySnapshot(snapshot)
+        const creatureSnapshot = parseCreatureModule(msg.modules.creatures)
+        if (creatureSnapshot) creatures.applySnapshot(creatureSnapshot)
       }
     } catch { /* ignore malformed */ }
   }
