@@ -64,4 +64,24 @@ The A-side capture showed the diagonal boundary with only 7% cloud cover. The ol
 
 No finite diagonal boundary is visible in either corrected capture. The circle adds only 62 triangles relative to the old two-triangle plane and does not add a material or draw call.
 
-Final suite results are recorded after Task 4.
+## Final verification
+
+- Backend: **131 passed**, with two dependency deprecation warnings from pytest-asyncio/AnyIO and Starlette/httpx.
+- Frontend: **71 passed** across 16 files.
+- Production build: passed; JavaScript **776.09 kB**, **211.01 kB gzip**.
+- Pure 90-day seed-42 headless run: **6.941 s**.
+- Seeds 1, 7, and 42: 30/90-day rerun reproduced the table, all arrays finite, exact save/restore continuation true.
+- Browser, Medium/Intel diagnostic: corrected day and night captures both reported 87 draw calls and 4,851,942 scene triangles in the sampled camera state.
+- Protocol directories and canonical shared geography have no diff in this correction series.
+
+The browser remains GPU-limited on Intel and these FPS samples do not replace RTX A2000 calibration.
+
+## Remaining limitations
+
+- The generated climate remains wet: drainage stabilizes mean moisture near 75–80%. This is a later climate-calibration topic, not a reason to retune the corrected plant equations.
+- Stress exposure is represented by repeated deterministic hourly losses rather than a separate serialized damage-memory variable.
+- Clouds remain a lightweight two-dimensional procedural layer, not volumetric clouds.
+
+## Final review
+
+The targeted diff was reviewed against the approved plan from `1d8a1c8` through `1d54790`. No critical or important issue was found. One minor test limitation remains: the shader-edge unit test inspects the radial-fade source, while the real-browser day/night captures provide the rendered A/B evidence.
