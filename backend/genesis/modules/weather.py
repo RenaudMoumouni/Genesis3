@@ -187,8 +187,11 @@ class WeatherSystem:
         )
         system._processed_seconds = _fraction_from_dict(data["processed_seconds"])
         system._targets = {name: float(value) for name, value in data["targets"].items()}
-        if set(system._targets) != set(_target_ranges(state_data["regime"])) or not all(
-            math.isfinite(value) for value in system._targets.values()
+        target_ranges = _target_ranges(state_data["regime"])
+        if set(system._targets) != set(target_ranges) or any(
+            not math.isfinite(system._targets[name])
+            or not minimum <= system._targets[name] <= maximum
+            for name, (minimum, maximum) in target_ranges.items()
         ):
             raise ValueError("Invalid weather targets")
         if not 0 <= system._accumulator < system._step_seconds:
@@ -217,6 +220,9 @@ def _validate_weather_state(state: dict[str, Any]) -> None:
     if not all(isinstance(value, (int, float)) and math.isfinite(value) for value in (remaining, duration)):
         raise ValueError("Invalid weather episode duration")
     if duration <= 0 or remaining < 0 or remaining > duration:
+        raise ValueError("Invalid weather episode duration")
+    minimum, maximum = _DURATION_RANGES[state["regime"]]
+    if not minimum <= duration <= maximum:
         raise ValueError("Invalid weather episode duration")
     for name in ("revision", "lightning_event_id"):
         if isinstance(state[name], bool) or not isinstance(state[name], int) or state[name] < 0:

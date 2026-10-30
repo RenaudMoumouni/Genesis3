@@ -142,6 +142,17 @@ def test_weather_restore_rejects_non_finite_and_invalid_duration():
     else:
         raise AssertionError("negative episode duration was accepted")
 
+    source = WeatherSystem(seed=42, config=SimulationConfig()).to_dict()
+    source["targets"]["temperature_anomaly"] = 1e308
+    source["state"]["episode_duration_seconds"] = 1e308
+    source["state"]["episode_remaining_seconds"] = 1e308
+    try:
+        WeatherSystem.from_dict(source, SimulationConfig())
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("out-of-range finite weather save was accepted")
+
 
 def test_lightning_ids_are_monotonic_and_only_change_during_storms():
     system = WeatherSystem(seed=42, config=SimulationConfig())
