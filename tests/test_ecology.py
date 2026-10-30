@@ -125,6 +125,35 @@ def test_hot_windy_dry_weather_reduces_soil_moisture(geography):
     assert float(np.mean(grid.soil_moisture[dry])) < before
 
 
+def test_prolonged_dry_period_reduces_inland_soil_moisture(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    inland = (~geography.is_submerged) & (geography.shore_influence == 0)
+    before = float(np.mean(grid.soil_moisture[inland]))
+
+    grid.advance_soil(
+        _weather(temperature=30, humidity=0.25, precipitation=0, wind=8),
+        solar_light=0.7,
+        elapsed_sim_seconds=Fraction(14 * 86_400),
+    )
+
+    assert float(np.mean(grid.soil_moisture[inland])) < before - 0.02
+
+
+def test_prolonged_moderate_rain_recharges_soil_without_exceeding_bounds(geography):
+    grid = EcologyGrid.create(seed=42, geography=geography)
+    terrestrial = ~geography.is_submerged
+    before = float(np.mean(grid.soil_moisture[terrestrial]))
+
+    grid.advance_soil(
+        _weather(temperature=15, humidity=0.8, precipitation=2, wind=2),
+        solar_light=0.3,
+        elapsed_sim_seconds=Fraction(7 * 86_400),
+    )
+
+    assert float(np.mean(grid.soil_moisture[terrestrial])) > before
+    assert np.all((grid.soil_moisture >= 0) & (grid.soil_moisture <= 1))
+
+
 def test_shore_recharge_is_progressive_and_aquatic_cells_stay_saturated(geography):
     grid = EcologyGrid.create(seed=42, geography=geography)
     dry = ~geography.is_submerged

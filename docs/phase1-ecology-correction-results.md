@@ -1,0 +1,59 @@
+# Phase 1 Ecology Correction Results
+
+## Vegetation equations
+
+Before, light was part of `condition = min(temperature, moisture, light, fertility)`. Growth used that condition and loss used `(1 - condition)^2`, so normal darkness simultaneously allowed weak growth, marked every terrestrial cell stressed, and caused large nightly losses.
+
+After the correction:
+
+- `environment = min(temperature, moisture, fertility)`
+- `photosynthesis = growth_rate × environment × solar_light × biomass × (1 - biomass / capacity)`
+- `respiration = 0.00005 × biomass` per simulated hour
+- `stress_loss = 0.002 × (1 - environment)^2 × biomass` per simulated hour
+
+No coefficient changed. Repeated unfavorable hourly updates provide exposure duration without adding serialized state.
+
+## Multi-seed headless validation
+
+Daily values were sampled for 90 days. All sampled values were finite and bounded.
+
+| Seed | Initial biomass | Day 30 biomass | Day 90 biomass | Day 30 moisture | Day 90 moisture | Stress range |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 49,268 kg | 52,113 kg | 57,094 kg | 76.4% | 77.8% | 2.26% |
+| 7 | 49,694 kg | 52,587 kg | 57,206 kg | 74.8% | 76.5% | 2.52–2.58% |
+| 42 | 49,176 kg | 52,163 kg | 57,251 kg | 78.0% | 75.1% | 2.58% |
+
+| Seed | Growth 0–30 d | Loss 0–30 d | Growth 0–90 d | Loss 0–90 d |
+|---:|---:|---:|---:|---:|
+| 1 | 15,271 kg | 12,425 kg | 45,119 kg | 37,293 kg |
+| 7 | 15,201 kg | 12,308 kg | 45,044 kg | 37,532 kg |
+| 42 | 15,230 kg | 12,243 kg | 45,088 kg | 37,013 kg |
+
+Seed 42 daily checkpoints:
+
+| Day | Biomass | Mean soil moisture | Stressed cells |
+|---:|---:|---:|---:|
+| 1 | 49,072 kg | 46.2% | 2.58% |
+| 7 | 49,820 kg | 67.5% | 2.58% |
+| 14 | 50,538 kg | 79.1% | 2.58% |
+| 30 | 52,163 kg | 78.0% | 2.58% |
+| 60 | 54,730 kg | 75.6% | 2.58% |
+| 90 | 57,251 kg | 75.1% | 2.58% |
+
+The remaining stressed cells are fertility-limited. Generated weather did not reach the tested extreme-temperature threshold during these runs; focused tests cover that path.
+
+## Soil-moisture sensitivity
+
+No hydrology coefficient was changed.
+
+| 30-day scenario | Final mean | Inland | Shore | Infiltration | Shore recharge | Evapotranspiration | Drainage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Dry, no rain | 10.0% | 6.4% | 76.3% | 0.000 | 0.147 | 0.287 | 0.126 |
+| Continuous 2 mm/h rain | 78.2% | 78.0% | 81.8% | 1.978 | 0.129 | 0.074 | 1.604 |
+| Dynamic weather, seed 42 | 78.0% | 77.9% | 81.5% | 1.663 | 0.133 | 0.152 | 1.217 |
+
+Flux columns are integrated changes in normalized mean soil moisture. The 75–80% equilibrium is caused by precipitation infiltration being balanced mainly by drainage above 75%; evapotranspiration is secondary. Dry inland cells do dry strongly, while shoreline recharge remains intentionally persistent. The generated climate is therefore wet but directionally coherent; climate calibration remains separate from the nocturnal-stress defect.
+
+## Sky A/B and verification
+
+Pending Task 3 browser captures and final suite results.
