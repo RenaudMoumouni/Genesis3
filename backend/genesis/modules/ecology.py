@@ -145,6 +145,42 @@ class EcologyGrid:
             self._vegetation_accumulator_seconds -= step_seconds
             self._advance_vegetation_step(weather, solar_light, float(step_seconds))
 
+    def consume_resource(self, flat_index: int, requested_kg: float) -> float:
+        return self.consume_resources({flat_index: requested_kg}).get(flat_index, 0.0)
+
+    def consume_resources(self, requested_by_cell: dict[int, float]) -> dict[int, float]:
+        cell_count = self.geography.shape[0] * self.geography.shape[1]
+        validated: list[tuple[int, float]] = []
+        for flat_index, requested_kg in requested_by_cell.items():
+            if isinstance(flat_index, bool) or not isinstance(flat_index, int):
+                raise ValueError("flat_index must be an integer")
+            if not 0 <= flat_index < cell_count:
+                raise IndexError("flat_index is outside the ecology grid")
+            if not math.isfinite(requested_kg) or requested_kg < 0:
+                raise ValueError("requested_kg must be finite and non-negative")
+            validated.append((flat_index, requested_kg))
+
+        fractions = (0.0, 0.5, 0.6, 0.2)
+        consumed: dict[int, float] = {}
+        changed = False
+        for flat_index, requested_kg in sorted(validated):
+            available = float(self.resource_kg.flat[flat_index])
+            actual = min(available, requested_kg)
+            consumed[flat_index] = actual
+            if actual == 0:
+                continue
+            fraction = fractions[int(self.geography.biome_id.flat[flat_index])]
+            remaining = max(0.0, available - actual)
+            self.resource_kg.flat[flat_index] = remaining
+            self.biomass_kg_m2.flat[flat_index] = (
+                remaining / (25 * fraction) if fraction else 0
+            )
+            changed = True
+        if changed:
+            self.vegetation_revision += 1
+            self.dynamic_revision += 1
+        return consumed
+
     def _advance_vegetation_step(
         self,
         weather: WeatherState,
@@ -315,6 +351,12 @@ class EcosystemSystem:
         if self.grid.dynamic_revision != self.stats.revision:
             day_index = tick_count // self.config.ticks_per_day
             self.stats = self.grid.statistics(day_index=day_index, last_tick=tick_count)
+
+    def refresh_statistics(self, tick_count: int) -> None:
+        self.stats = self.grid.statistics(
+            day_index=tick_count // self.config.ticks_per_day,
+            last_tick=tick_count,
+        )
 
     def to_dict(self) -> dict:
         return {
