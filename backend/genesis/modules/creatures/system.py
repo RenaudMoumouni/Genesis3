@@ -172,7 +172,11 @@ class CreatureSystem:
             self._update_stuck(creature, moved, elapsed)
             creature.decision_accumulator_ticks += 1
 
-        allocations = resolve_food_requests(ecosystem, requests, tick_count)
+        allocations = (
+            resolve_food_requests(ecosystem, requests, tick_count)
+            if requests
+            else {}
+        )
         for creature_id, food_kg in allocations.items():
             creature = self.creatures[creature_id]
             creature.consumed_food_kg += food_kg

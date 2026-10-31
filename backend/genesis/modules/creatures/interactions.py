@@ -79,5 +79,5 @@ def resolve_food_requests(
         for creature_id in sorted(allocations):
             result[creature_id] += allocations[creature_id] * scale
     if any(actual > 0 for actual in actual_by_cell.values()):
-        ecosystem.refresh_statistics(tick_count)
+        ecosystem.refresh_consumption_statistics(tick_count)
     return dict(sorted(result.items()))

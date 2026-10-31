@@ -3,7 +3,11 @@ import math
 
 import pytest
 
-from genesis.modules.creatures.physiology import ROE_DEER_RATES, advance_physiology
+from genesis.modules.creatures.physiology import (
+    ROE_DEER_RATES,
+    _elapsed_hours,
+    advance_physiology,
+)
 from genesis.modules.creatures.state import BehaviorState, CreatureState, DeathCause
 
 
@@ -49,6 +53,16 @@ def test_physiology_uses_elapsed_simulated_time():
     assert reserves(single) == pytest.approx(reserves(divided), abs=1e-12)
     assert single.hunger == pytest.approx(1 - single.energy)
     assert single.thirst == pytest.approx(1 - single.hydration)
+
+
+def test_fixed_elapsed_conversion_is_cached():
+    _elapsed_hours.cache_clear()
+
+    assert _elapsed_hours(Fraction(18, 5)) == 0.001
+    assert _elapsed_hours(Fraction(18, 5)) == 0.001
+
+    assert _elapsed_hours.cache_info().hits == 1
+    assert _elapsed_hours.cache_info().misses == 1
 
 
 def test_eating_drinking_and_rest_restore_distinct_reserves():

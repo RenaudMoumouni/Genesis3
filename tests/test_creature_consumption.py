@@ -100,3 +100,12 @@ def test_grouped_consumption_mutates_each_cell_once_and_refreshes_statistics(eco
     assert np.all(grid.biomass_kg_m2 >= 0)
     expected_resource = grid.biomass_kg_m2 * 25 * fractions
     assert np.array_equal(grid.resource_kg, expected_resource)
+
+
+def test_consumption_refresh_matches_complete_grid_statistics(ecosystem):
+    cell = rich_cell(ecosystem)
+    ecosystem.grid.consume_resource(cell, 1)
+
+    ecosystem.refresh_consumption_statistics(tick_count=321)
+
+    assert ecosystem.stats == ecosystem.grid.statistics(day_index=0, last_tick=321)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import lru_cache
 import math
 
 from genesis.modules.creatures.state import BehaviorState, CreatureState, DeathCause
@@ -112,6 +113,7 @@ def advance_physiology(
         )
 
 
+@lru_cache(maxsize=16)
 def _elapsed_hours(value: Fraction) -> float:
     if isinstance(value, bool):
         raise ValueError("elapsed_sim_seconds must be finite and non-negative")

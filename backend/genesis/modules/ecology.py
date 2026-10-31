@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from fractions import Fraction
 import math
 
@@ -359,6 +359,16 @@ class EcosystemSystem:
         self.stats = self.grid.statistics(
             day_index=tick_count // self.config.ticks_per_day,
             last_tick=tick_count,
+        )
+
+    def refresh_consumption_statistics(self, tick_count: int) -> None:
+        self.stats = replace(
+            self.stats,
+            day_index=tick_count // self.config.ticks_per_day,
+            last_tick=tick_count,
+            revision=self.grid.dynamic_revision,
+            total_biomass_kg=float(np.sum(self.grid.biomass_kg_m2) * 25),
+            resource_rich_cell_count=int(np.count_nonzero(self.grid.resource_kg >= 10)),
         )
 
     def to_dict(self) -> dict:
