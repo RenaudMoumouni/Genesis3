@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
+import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from genesis.simulation.config import SimulationConfig
 from genesis.simulation.world import WorldState

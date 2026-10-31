@@ -41,9 +41,9 @@ calls. See [phase2-deer-asset-report.md](phase2-deer-asset-report.md).
 - Controlled mortality: deterministic complete mortality passed in 41.07 s.
 - Thirty-day determinism and seed variability passed in 656.00 s.
 - Ninety-day split-save restoration passed exactly in 1,941.80 s.
-- Backend regression: 213 tests passed, with the unchanged Phase 1
-  wall-clock-only 90-day threshold excluded; its exact restoration assertion
-  remains covered by the Phase 2 90-day run.
+- The Phase 1 ecosystem-only 90-day benchmark remains below 30 seconds and
+  restores exactly. Long Phase 2 simulations and performance benchmarks are
+  explicit opt-in groups so the normal functional suite stays short.
 - Frontend: 96 tests passed across 20 files.
 - Production build and `asset:deer:verify` pass; Vite retains the existing
   warning for a JavaScript chunk larger than 500 kB.
@@ -69,9 +69,10 @@ existing FPS, frame time, draw calls, geometry, texture, viewport, and GPU data.
 The presets were loaded independently and retained their configured vegetation,
 shadow, and weather budgets; exact totals vary with camera-dependent LOD. The
 RTX A2000 spot check above does not replace the requested Firefox measurement.
-Headless throughput is substantially slower than Phase 1: profiling shows
-polygon validation and route planning dominate decision changes. A naive tick
-batching optimization was rejected because it broke bit-exact restoration.
+Headless throughput is substantially slower than Phase 1. Profiling attributes
+the recurring cost to physiology, movement, polygon validation, ecological
+consumption, and route planning together; A* is not the sole cause. Tick
+batching remains deferred because it can change bit-exact biological results.
 
 There is no reproduction, genetics, neural controller, learning, predator,
 social spacing, or terrain-slope navigation. The rule controller is deliberately

@@ -11,6 +11,7 @@ from genesis.simulation.world import WorldState
 
 
 TICKS_PER_DAY = 24_000
+pytestmark = pytest.mark.longrun
 
 
 @dataclass(frozen=True)

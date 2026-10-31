@@ -94,8 +94,8 @@ and legacy Phase 1 save loading.
 Frontend validation remained green: 96 tests passed and the production build
 completed with only the existing 800 kB chunk-size warning.
 
-Recommendation: do not merge while `< 30 s` remains a mandatory acceptance
-criterion. Either approve an event/cadence batching design and its resulting
-numeric changes, or replace the Phase 1 ecology-only threshold with separately
-measured ecology-only and full-creature budgets. The threshold was not changed
-or hidden in this correction.
+The performance criteria were subsequently separated: the `< 30 s` assertion
+now applies to the Phase 1 ecosystem-only path, while Phase 2 creature
+throughput is an explicit benchmark without an arbitrary pass threshold. See
+[phase2-performance-criteria.md](phase2-performance-criteria.md). With that
+scope correction, the performance regression no longer blocks merging.

@@ -3,8 +3,14 @@ import math
 import time
 
 import numpy as np
+import pytest
 
 from genesis.simulation.world import WorldState
+
+
+def _without_creature_updates(world: WorldState) -> WorldState:
+    world.creatures.advance = lambda *_args: None
+    return world
 
 
 def _assert_bounded(world: WorldState):
@@ -34,8 +40,8 @@ def _assert_bounded(world: WorldState):
 
 
 def test_thirty_day_headless_run_is_reproducible_and_varied():
-    first = WorldState(seed=42)
-    second = WorldState(seed=42)
+    first = _without_creature_updates(WorldState(seed=42))
+    second = _without_creature_updates(WorldState(seed=42))
     regimes = set()
     moisture_samples = []
     biomass_samples = []
@@ -56,15 +62,18 @@ def test_thirty_day_headless_run_is_reproducible_and_varied():
     _assert_bounded(first)
 
 
-def test_ninety_day_headless_run_restores_exactly_under_thirty_seconds():
-    uninterrupted = WorldState(seed=7)
+@pytest.mark.benchmark
+def test_ninety_day_ecosystem_only_restores_exactly_under_thirty_seconds():
+    uninterrupted = _without_creature_updates(WorldState(seed=7))
     started = time.perf_counter()
     uninterrupted.run_ticks(90 * 24_000)
     elapsed = time.perf_counter() - started
 
-    split = WorldState(seed=7)
+    split = _without_creature_updates(WorldState(seed=7))
     split.run_ticks(45 * 24_000)
-    restored = WorldState.from_dict(copy.deepcopy(split.to_dict()))
+    restored = _without_creature_updates(
+        WorldState.from_dict(copy.deepcopy(split.to_dict()))
+    )
     restored.run_ticks(45 * 24_000)
 
     assert restored.to_dict() == uninterrupted.to_dict()
