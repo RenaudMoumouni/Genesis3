@@ -7,7 +7,7 @@ import type { WorldStateMsg, CommandMsg } from '../protocol/messages'
 import { parseEcosystemModule } from '../protocol/ecosystem'
 import { parseCreatureModule } from '../protocol/creatures'
 
-const WS_PORT = import.meta.env.VITE_WS_PORT ?? '8001'
+const WS_PORT = import.meta.env.VITE_WS_PORT ?? '8000'
 const WS_URL = `ws://${window.location.hostname || 'localhost'}:${WS_PORT}/ws`
 
 let socket: WebSocket | null = null

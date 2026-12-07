@@ -108,23 +108,28 @@ describe('vegetation render policy', () => {
     leafMaterial.dispose()
   })
 
-  it('uses authoritative aquatic and biomass cells to select candidates', () => {
+  it.each([
+    { x: 0, width: 40, min: -100, cell: 820 },
+    { x: 300, width: 200, min: -500, cell: 20160 },
+  ])('uses authoritative aquatic and biomass cells at x=$x', ({ x, width, min, cell }) => {
+    const length = width * width
+    const camera = new THREE.PerspectiveCamera()
+    camera.position.x = x
     const vegetation = createVegetation({
-      trees: [{ species: 'broadleaf', x: 0, y: 0, z: 0, rotationY: 0, scale: 1 }],
+      trees: [{ species: 'broadleaf', x, y: 0, z: 0, rotationY: 0, scale: 1 }],
       grass: [], rocks: [],
-    }, null, 'high')
+    }, null, 'high', { width, height: width, cellSizeM: 5, minX: min, minZ: min })
     const staticSnapshot = {
-      revision: 1, biomeId: Array(1600).fill(2), waterFraction: Array(1600).fill(0),
-      shoreInfluence: Array(1600).fill(0), fertility: Array(1600).fill(0.5),
+      revision: 1, biomeId: Array(length).fill(2), waterFraction: Array(length).fill(0),
+      shoreInfluence: Array(length).fill(0), fertility: Array(length).fill(0.5),
     }
     const dynamicSnapshot = {
-      revision: 1, soilMoisture: Array(1600).fill(0.5), biomassKgM2: Array(1600).fill(2),
-      plantCondition: Array(1600).fill(0.8), resourceKg: Array(1600).fill(10),
+      revision: 1, soilMoisture: Array(length).fill(0.5), biomassKgM2: Array(length).fill(2),
+      plantCondition: Array(length).fill(0.8), resourceKg: Array(length).fill(10),
     }
-    const cell = 820
     staticSnapshot.biomeId[cell] = 0
     vegetation.applyEcology(staticSnapshot, dynamicSnapshot)
-    vegetation.update(new THREE.PerspectiveCamera())
+    vegetation.update(camera)
     const treeMeshes = vegetation.group.children
       .filter((child): child is THREE.InstancedMesh => child instanceof THREE.InstancedMesh)
       .filter((mesh) => mesh.userData.renderCategory === 'trees')
@@ -132,7 +137,7 @@ describe('vegetation render policy', () => {
 
     staticSnapshot.biomeId[cell] = 3
     vegetation.applyEcology(staticSnapshot, { ...dynamicSnapshot, revision: 2 })
-    vegetation.update(new THREE.PerspectiveCamera())
+    vegetation.update(camera)
     expect(treeMeshes.some((mesh) => mesh.count === 1)).toBe(true)
     vegetation.dispose()
   })

@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import math
+import os
 import time
 from contextlib import asynccontextmanager
 
@@ -9,6 +10,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from genesis.simulation.engine import SimulationEngine
+from genesis.simulation.config import SimulationConfig
 from genesis.protocol.messages import (
     WorldStateMsg, parse_client_message, ErrorMsg, PROTOCOL_VERSION,
 )
@@ -87,7 +89,8 @@ def _log_background_failure(task: asyncio.Task) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global engine, _broadcast_task, _ecosystem_gate, _creature_gate
-    engine = SimulationEngine(seed=DEFAULT_SEED)
+    config = SimulationConfig.for_world_profile(int(os.environ.get("GENESIS_WORLD_SIZE_M", "200")))
+    engine = SimulationEngine(seed=DEFAULT_SEED, config=config)
     _ecosystem_gate = EcosystemBroadcastGate()
     _creature_gate = CreatureBroadcastGate()
     engine.start()

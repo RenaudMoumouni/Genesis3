@@ -2,7 +2,7 @@ from genesis.simulation.clock import SimulationClock
 from genesis.simulation.config import SimulationConfig
 from genesis.modules.ecology import EcosystemSystem
 from genesis.modules.creatures.system import CreatureSystem
-from genesis.modules.geography import build_grid_geography, load_water_dataset
+from genesis.modules.geography import TerrainBounds, build_grid_geography, load_water_dataset
 
 
 class WorldState:
@@ -16,7 +16,7 @@ class WorldState:
         self.clock = SimulationClock(seed=seed, tick_rate=tick_rate, config=config)
         self.modules: dict = {}
         water_dataset = load_water_dataset(self.clock.config.resolved_world_data_path)
-        geography = build_grid_geography(water_dataset)
+        geography = build_grid_geography(water_dataset, self.config.cell_size_m, _world_bounds(self.config))
         self.ecosystem = EcosystemSystem(seed=seed, config=self.clock.config, geography=geography)
         self.creatures = CreatureSystem(
             seed,
@@ -76,7 +76,7 @@ class WorldState:
         ecosystem_data = modules.pop("ecosystem", None)
         creatures_data = modules.pop("creatures", None)
         water_dataset = load_water_dataset(world.clock.config.resolved_world_data_path)
-        geography = build_grid_geography(water_dataset)
+        geography = build_grid_geography(water_dataset, world.clock.config.cell_size_m, _world_bounds(world.clock.config))
         world.ecosystem = (
             EcosystemSystem.from_dict(
                 ecosystem_data,
@@ -106,3 +106,12 @@ class WorldState:
         )
         world.modules = modules
         return world
+
+
+def _world_bounds(config: SimulationConfig) -> TerrainBounds:
+    return TerrainBounds(
+        -config.world_width_m / 2,
+        config.world_width_m / 2,
+        -config.world_length_m / 2,
+        config.world_length_m / 2,
+    )

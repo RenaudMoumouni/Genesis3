@@ -6,7 +6,7 @@ import type {
   VegetationSpecies,
 } from './VegetationLayout'
 import type { DynamicSpatialSnapshot, StaticSpatialSnapshot } from '../protocol/ecosystem'
-import { cellIndexAt, ECOLOGY_GRID } from './EcologyTexture'
+import { cellIndexAt, ECOLOGY_GRID, type SpatialMetadata } from './EcologyTexture'
 
 export type VegetationQualityPreset = 'low' | 'medium' | 'high'
 
@@ -73,6 +73,7 @@ export function createVegetation(
   layout: VegetationLayout,
   suppliedModels: NatureAssets['models'] | null,
   preset: VegetationQualityPreset = 'medium',
+  metadata: SpatialMetadata = ECOLOGY_GRID,
 ): VegetationResult {
   const quality = QUALITY[preset]
   const group = new THREE.Group()
@@ -180,7 +181,7 @@ export function createVegetation(
 
   function ecologyFor(item: VegetationInstance, kind: 'tree' | 'grass' | 'rock') {
     if (!staticEcology || !dynamicEcology) return { scale: 1, condition: 1 }
-    const index = cellIndexAt(item.x, item.z, ECOLOGY_GRID)
+    const index = cellIndexAt(item.x, item.z, metadata)
     if (index === null || staticEcology.biomeId[index] === 0) return null
     if (kind === 'rock') return { scale: 1, condition: 1 }
     const biomass = THREE.MathUtils.clamp(dynamicEcology.biomassKgM2[index] / 2.5, 0, 1)

@@ -13,6 +13,14 @@ const flatTerrain: TerrainSampler = {
 }
 
 describe('createProceduralVegetationLayout', () => {
+  it('spreads vegetation across the configured world and respects its edges', () => {
+    const layout = createProceduralVegetationLayout(flatTerrain, 42, {
+      width: 200, height: 100, cellSizeM: 5, minX: -500, minZ: -250,
+    })
+    const items = [...layout.trees, ...layout.grass, ...layout.rocks]
+    expect(items.some(({ x }) => Math.abs(x) > 200)).toBe(true)
+    expect(items.every(({ x, z }) => x >= -500 && x < 500 && z >= -250 && z < 250)).toBe(true)
+  })
   it('returns identical transforms for the same seed', () => {
     expect(createProceduralVegetationLayout(flatTerrain, 42))
       .toEqual(createProceduralVegetationLayout(flatTerrain, 42))

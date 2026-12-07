@@ -151,22 +151,30 @@ def load_water_dataset(path: Path) -> WaterDataset:
     return dataset
 
 
-def build_grid_geography(dataset: WaterDataset, cell_size_m: float = 5.0) -> GridGeography:
+def build_grid_geography(
+    dataset: WaterDataset,
+    cell_size_m: float = 5.0,
+    bounds: TerrainBounds | None = None,
+) -> GridGeography:
     if not math.isfinite(cell_size_m) or cell_size_m <= 0:
         raise ValueError("cell_size_m must be finite and positive")
-    cache_key = (dataset.version, dataset.bounds, dataset.water_bodies, float(cell_size_m))
+    world_bounds = bounds or dataset.bounds
+    if (world_bounds.min_x > dataset.bounds.min_x or world_bounds.max_x < dataset.bounds.max_x
+            or world_bounds.min_z > dataset.bounds.min_z or world_bounds.max_z < dataset.bounds.max_z):
+        raise ValueError("world bounds must contain all configured water bodies")
+    cache_key = (dataset.version, world_bounds, dataset.water_bodies, float(cell_size_m))
     cached = _GRID_CACHE.get(cache_key)
     if cached is not None:
         return cached
-    width = dataset.bounds.max_x - dataset.bounds.min_x
-    height = dataset.bounds.max_z - dataset.bounds.min_z
+    width = world_bounds.max_x - world_bounds.min_x
+    height = world_bounds.max_z - world_bounds.min_z
     columns = round(width / cell_size_m)
     rows = round(height / cell_size_m)
     if not math.isclose(columns * cell_size_m, width) or not math.isclose(rows * cell_size_m, height):
         raise ValueError("cell size must divide terrain bounds exactly")
 
-    x_centers = dataset.bounds.min_x + (np.arange(columns, dtype=np.float64) + 0.5) * cell_size_m
-    z_centers = dataset.bounds.min_z + (np.arange(rows, dtype=np.float64) + 0.5) * cell_size_m
+    x_centers = world_bounds.min_x + (np.arange(columns, dtype=np.float64) + 0.5) * cell_size_m
+    z_centers = world_bounds.min_z + (np.arange(rows, dtype=np.float64) + 0.5) * cell_size_m
     water_fraction = np.zeros((rows, columns), dtype=np.float64)
     is_submerged = np.zeros((rows, columns), dtype=np.bool_)
     body_index = np.full((rows, columns), -1, dtype=np.int16)
@@ -192,8 +200,8 @@ def build_grid_geography(dataset: WaterDataset, cell_size_m: float = 5.0) -> Gri
                     for distance, body in zip(distances, dataset.water_bodies, strict=True)
                 )
 
-            cell_min_x = dataset.bounds.min_x + column * cell_size_m
-            cell_min_z = dataset.bounds.min_z + row * cell_size_m
+            cell_min_x = world_bounds.min_x + column * cell_size_m
+            cell_min_z = world_bounds.min_z + row * cell_size_m
             covered = 0
             for offset_x in offsets:
                 for offset_z in offsets:
@@ -221,7 +229,7 @@ def build_grid_geography(dataset: WaterDataset, cell_size_m: float = 5.0) -> Gri
 
     grid = GridGeography(
         cell_size_m=cell_size_m,
-        bounds=dataset.bounds,
+        bounds=world_bounds,
         x_centers=x_centers,
         z_centers=z_centers,
         water_fraction=water_fraction,

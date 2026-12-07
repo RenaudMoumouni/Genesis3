@@ -19,6 +19,7 @@ import { distanceToDryShore, isAquaticAt } from './WaterBodies'
 import { createWeatherEffects } from './WeatherEffects'
 import { createCreatures, type CreatureRenderer } from './Creatures'
 import type { CreaturePoseSectionSnapshot } from '../protocol/creatures'
+import { ECOLOGY_GRID, type SpatialMetadata } from './EcologyTexture'
 
 export type QualityPreset = 'low' | 'medium' | 'high'
 export type RenderCategory = 'terrain' | 'trees' | 'grass' | 'rocks' | 'water' | 'creatures'
@@ -26,6 +27,7 @@ export type RenderCategory = 'terrain' | 'trees' | 'grass' | 'rocks' | 'water' |
 export type RenderTriangleBreakdown = Record<RenderCategory, number> & { total: number }
 
 export interface EcosystemVisualState {
+  spatial?: SpatialMetadata
   dayFraction: number
   paused: boolean
   weather: WeatherSnapshot
@@ -98,6 +100,7 @@ export class SceneManager {
   private paused = false
   private latestVisualState: EcosystemVisualState | null = null
   private latestCreatureState: CreatureVisualState | null = null
+  private spatial: SpatialMetadata = ECOLOGY_GRID
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset = 'medium') {
     const q = QUALITY[quality]
@@ -166,9 +169,9 @@ export class SceneManager {
     this.assets = assets
     if (assets.environment) this.sky.setEnvironment(assets.environment)
 
-    const terrain = createTerrain(assets.terrain)
+    const terrain = createTerrain(assets.terrain, this.spatial)
     const water = createWater(assets.terrain.detailNormal)
-    const vegetation = createVegetation(this.layout, assets.models, this.quality)
+    const vegetation = createVegetation(this.layout, assets.models, this.quality, this.spatial)
     this.scene.remove(this.terrain.mesh, this.water.group, this.vegetation.group)
     this.terrain.dispose()
     this.water.dispose()
@@ -249,6 +252,26 @@ export class SceneManager {
   }
 
   applySimulationVisualState(state: EcosystemVisualState) {
+    const spatial = state.spatial ?? ECOLOGY_GRID
+    if (spatial.width !== this.spatial.width || spatial.height !== this.spatial.height
+      || spatial.cellSizeM !== this.spatial.cellSizeM || spatial.minX !== this.spatial.minX
+      || spatial.minZ !== this.spatial.minZ) {
+      this.spatial = spatial
+      this.scene.remove(this.terrain.mesh, this.vegetation.group)
+      this.terrain.dispose()
+      this.vegetation.dispose()
+      this.terrain = createTerrain(this.assets?.terrain, spatial)
+      this.layout = createProceduralVegetationLayout({
+        heightAt: this.terrain.heightAt, slopeAt: this.terrain.slopeAt,
+        isAquaticAt, distanceToWater: distanceToDryShore,
+      }, 456, spatial)
+      this.vegetation = createVegetation(this.layout, this.assets?.models ?? null, this.quality, spatial)
+      this.scene.add(this.terrain.mesh, this.vegetation.group)
+      const size = Math.max(spatial.width, spatial.height) * spatial.cellSizeM
+      this.cam.camera.far = size * 2.5
+      this.cam.controls.maxDistance = size * 1.25
+      this.cam.camera.updateProjectionMatrix()
+    }
     this.latestVisualState = state
     const weather: WeatherVisualState = { ...state.weather, dayFraction: state.dayFraction, paused: state.paused }
     this.sky.applyWeather(weather)

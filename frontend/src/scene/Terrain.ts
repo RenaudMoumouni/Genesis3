@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { NatureAssets } from './AssetLoader'
 import type { DynamicSpatialSnapshot, StaticSpatialSnapshot } from '../protocol/ecosystem'
-import { createEcologyTexture } from './EcologyTexture'
+import { createEcologyTexture, ECOLOGY_GRID, type SpatialMetadata } from './EcologyTexture'
 import { distanceToNearestWater, signedDistanceToContour, WATER_BODIES } from './WaterBodies'
 
 // Simple 2D value noise — good enough for rolling hills, no deps
@@ -34,13 +34,13 @@ function fbm(x: number, z: number, octaves: number = 4): number {
   return val / max
 }
 
-const TERRAIN_SIZE = 200
 const SEGMENTS = 128
 const HEIGHT_SCALE = 15
 
 export function baseHeightAt(x: number, z: number): number {
-  const nx = (x + TERRAIN_SIZE / 2) / TERRAIN_SIZE * 4
-  const nz = (z + TERRAIN_SIZE / 2) / TERRAIN_SIZE * 4
+  // Keep the historical noise wavelength in metres when the world expands.
+  const nx = (x + 100) / 200 * 4
+  const nz = (z + 100) / 200 * 4
   return fbm(nx, nz) * HEIGHT_SCALE - HEIGHT_SCALE * 0.3
 }
 
@@ -94,9 +94,11 @@ export interface TerrainResult {
   dispose: () => void
 }
 
-export function createTerrainGeometry(): THREE.BufferGeometry {
-  const xs = terrainCoordinates(0)
-  const zs = terrainCoordinates(1)
+export function createTerrainGeometry(metadata: SpatialMetadata = ECOLOGY_GRID): THREE.BufferGeometry {
+  const widthM = metadata.width * metadata.cellSizeM
+  const lengthM = metadata.height * metadata.cellSizeM
+  const xs = terrainCoordinates(0, metadata)
+  const zs = terrainCoordinates(1, metadata)
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
@@ -104,7 +106,7 @@ export function createTerrainGeometry(): THREE.BufferGeometry {
   for (const z of zs) {
     for (const x of xs) {
       positions.push(x, heightAt(x, z), z)
-      uvs.push((x + TERRAIN_SIZE / 2) / TERRAIN_SIZE, (z + TERRAIN_SIZE / 2) / TERRAIN_SIZE)
+      uvs.push((x - metadata.minX) / widthM, (z - metadata.minZ) / lengthM)
     }
   }
   for (let z = 0; z < zs.length - 1; z++) {
@@ -125,8 +127,9 @@ export function createTerrainGeometry(): THREE.BufferGeometry {
   return geometry
 }
 
-export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult {
-  const geo = createTerrainGeometry()
+export function createTerrain(textures?: NatureAssets['terrain'], metadata?: SpatialMetadata): TerrainResult {
+  const world = metadata ?? ECOLOGY_GRID
+  const geo = createTerrainGeometry(world)
 
   const pos = geo.attributes.position
   const colors = new Float32Array(pos.count * 3)
@@ -149,12 +152,12 @@ export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult
     vertexColors: true,
     flatShading: false,
   })
-  const ecology = createEcologyTexture(40, 40)
+  const ecology = createEcologyTexture(world.width, world.height)
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.ecologyMap = { value: ecology.texture }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vEcologyUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEcologyUv = position.xz / 200.0 + 0.5;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvEcologyUv = (position.xz - vec2(${world.minX}, ${world.minZ})) / vec2(${world.width * world.cellSizeM}, ${world.height * world.cellSizeM});`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D ecologyMap;\nvarying vec2 vEcologyUv;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -163,7 +166,7 @@ export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult
         biomeTint = mix(biomeTint, vec3(0.76, 0.91, 0.82), ecology.r * 0.22);
         diffuseColor.rgb *= biomeTint;`)
   }
-  mat.customProgramCacheKey = () => 'genesis-ecology-v1'
+  mat.customProgramCacheKey = () => `genesis-ecology-v1-${world.width}-${world.height}-${world.cellSizeM}-${world.minX}-${world.minZ}`
 
   const mesh = new THREE.Mesh(geo, mat)
   mesh.receiveShadow = true
@@ -184,10 +187,12 @@ export function createTerrain(textures?: NatureAssets['terrain']): TerrainResult
   }
 }
 
-function terrainCoordinates(axis: 0 | 1): number[] {
+function terrainCoordinates(axis: 0 | 1, metadata: SpatialMetadata): number[] {
+  const minimumBound = axis === 0 ? metadata.minX : metadata.minZ
+  const maximumBound = minimumBound + (axis === 0 ? metadata.width : metadata.height) * metadata.cellSizeM
   const coordinates = new Set<number>()
   for (let index = 0; index <= SEGMENTS; index++) {
-    coordinates.add(roundCoordinate(-TERRAIN_SIZE / 2 + index * TERRAIN_SIZE / SEGMENTS))
+    coordinates.add(roundCoordinate(minimumBound + index * (maximumBound - minimumBound) / SEGMENTS))
   }
   for (const body of WATER_BODIES) {
     const values = body.contour.map((point) => point[axis])

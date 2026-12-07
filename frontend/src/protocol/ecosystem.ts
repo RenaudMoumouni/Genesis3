@@ -88,21 +88,22 @@ function validSummary(value: unknown): value is EcosystemSummarySnapshot {
 }
 
 function validSpatial(value: unknown): value is SpatialSnapshot {
-  if (!record(value) || value.width !== 40 || value.height !== 40 || value.cellSizeM !== 5) return false
+  if (!record(value) || !integer(value.width) || value.width === 0
+    || !integer(value.height) || value.height === 0 || !finite(value.cellSizeM) || value.cellSizeM <= 0) return false
   if (!integer(value.staticRevision) || !finite(value.minX) || !finite(value.minZ)) return false
   if (value.static !== undefined) {
     if (!record(value.static) || value.static.revision !== value.staticRevision) return false
-    if (!array(value.static.biomeId, (item) => integer(item) && item <= 3)) return false
-    if (!array(value.static.waterFraction, bounded)
-      || !array(value.static.shoreInfluence, bounded)
-      || !array(value.static.fertility, bounded)) return false
+    if (!array(value.static.biomeId, value.width * value.height, (item) => integer(item) && item <= 3)) return false
+    if (!array(value.static.waterFraction, value.width * value.height, bounded)
+      || !array(value.static.shoreInfluence, value.width * value.height, bounded)
+      || !array(value.static.fertility, value.width * value.height, bounded)) return false
   }
   if (value.dynamic !== undefined) {
     if (!record(value.dynamic) || !integer(value.dynamic.revision)) return false
-    if (!array(value.dynamic.soilMoisture, bounded)
-      || !array(value.dynamic.biomassKgM2, nonNegative)
-      || !array(value.dynamic.plantCondition, bounded)
-      || !array(value.dynamic.resourceKg, nonNegative)) return false
+    if (!array(value.dynamic.soilMoisture, value.width * value.height, bounded)
+      || !array(value.dynamic.biomassKgM2, value.width * value.height, nonNegative)
+      || !array(value.dynamic.plantCondition, value.width * value.height, bounded)
+      || !array(value.dynamic.resourceKg, value.width * value.height, nonNegative)) return false
   }
   return true
 }
@@ -127,6 +128,6 @@ function nonNegative(value: unknown): value is number {
   return finite(value) && value >= 0
 }
 
-function array(value: unknown, validate: (item: unknown) => boolean): value is number[] {
-  return Array.isArray(value) && value.length === 1600 && value.every(validate)
+function array(value: unknown, length: number, validate: (item: unknown) => boolean): value is number[] {
+  return Array.isArray(value) && value.length === length && value.every(validate)
 }

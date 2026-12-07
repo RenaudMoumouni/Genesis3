@@ -40,6 +40,20 @@ function full(revision: number, staticRevision = 1): EcosystemModuleSnapshot {
 describe('ecosystem store', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
+  it('retains world geometry through compact messages and clears it on reconnect', () => {
+    const store = useEcosystemStore()
+    const snapshot = full(5)
+    snapshot.spatial!.width = 200
+    snapshot.spatial!.height = 200
+    snapshot.spatial!.minX = -500
+    snapshot.spatial!.minZ = -500
+    store.applySnapshot(snapshot)
+    store.applySnapshot(compact(6))
+    expect(store.visualState?.spatial).toEqual({ width: 200, height: 200, cellSizeM: 5, minX: -500, minZ: -500 })
+    store.beginConnection()
+    expect(store.visualState).toBeNull()
+  })
+
   it('ignores stale revisions but retains spatial arrays on compact updates', () => {
     const store = useEcosystemStore()
     store.applySnapshot(full(5))
@@ -60,5 +74,15 @@ describe('ecosystem store', () => {
     expect(store.revision).toBe(1)
     expect(store.visualState?.static.revision).toBe(1)
     expect(store.visualState?.connectionGeneration).toBe(1)
+  })
+
+  it('does not mix stale geometry with the current arrays', () => {
+    const store = useEcosystemStore()
+    store.applySnapshot(full(8))
+    const stale = full(7, 2)
+    stale.spatial!.width = 200
+    stale.spatial!.static!.biomeId = Array(40000).fill(3)
+    store.applySnapshot(stale)
+    expect(store.visualState?.static.biomeId.length).toBe(1600)
   })
 })

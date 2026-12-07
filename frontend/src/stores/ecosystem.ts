@@ -5,6 +5,7 @@ import type {
   EcosystemModuleSnapshot,
   EcosystemSummarySnapshot,
   StaticSpatialSnapshot,
+  SpatialSnapshot,
   WeatherSnapshot,
 } from '../protocol/ecosystem'
 
@@ -15,14 +16,16 @@ export const useEcosystemStore = defineStore('ecosystem', () => {
   const summary = shallowRef<EcosystemSummarySnapshot | null>(null)
   const staticSpatial = shallowRef<StaticSpatialSnapshot | null>(null)
   const dynamicSpatial = shallowRef<DynamicSpatialSnapshot | null>(null)
+  const spatialMetadata = shallowRef<Pick<SpatialSnapshot, 'width' | 'height' | 'cellSizeM' | 'minX' | 'minZ'> | null>(null)
 
   const visualState = computed(() => (
-    weather.value && summary.value && staticSpatial.value && dynamicSpatial.value
+    weather.value && summary.value && staticSpatial.value && dynamicSpatial.value && spatialMetadata.value
       ? {
           weather: weather.value,
           summary: summary.value,
           static: staticSpatial.value,
           dynamic: dynamicSpatial.value,
+          spatial: spatialMetadata.value,
           connectionGeneration: connectionGeneration.value,
         }
       : null
@@ -32,7 +35,18 @@ export const useEcosystemStore = defineStore('ecosystem', () => {
     if (snapshot.revision >= revision.value) revision.value = snapshot.revision
     if (!weather.value || snapshot.weather.revision >= weather.value.revision) weather.value = snapshot.weather
     if (!summary.value || snapshot.summary.revision >= summary.value.revision) summary.value = snapshot.summary
+    if (snapshot.revision < revision.value) return
     const spatial = snapshot.spatial
+    if (spatial && snapshot.revision >= revision.value) {
+      const { width, height, cellSizeM, minX, minZ } = spatial
+      const previous = spatialMetadata.value
+      if (previous && (previous.width !== width || previous.height !== height
+        || previous.cellSizeM !== cellSizeM || previous.minX !== minX || previous.minZ !== minZ)) {
+        staticSpatial.value = null
+        dynamicSpatial.value = null
+      }
+      spatialMetadata.value = { width, height, cellSizeM, minX, minZ }
+    }
     if (spatial?.static && (!staticSpatial.value || spatial.static.revision >= staticSpatial.value.revision)) {
       staticSpatial.value = spatial.static
     }
@@ -52,6 +66,7 @@ export const useEcosystemStore = defineStore('ecosystem', () => {
     summary.value = null
     staticSpatial.value = null
     dynamicSpatial.value = null
+    spatialMetadata.value = null
   }
 
   return {

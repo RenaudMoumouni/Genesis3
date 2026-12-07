@@ -1,3 +1,5 @@
+import { ECOLOGY_GRID, type SpatialMetadata } from './EcologyTexture'
+
 export type VegetationSpecies = 'broadleaf' | 'conifer' | 'grass' | 'rock'
 
 export interface TerrainSampler {
@@ -29,11 +31,21 @@ const TREE_SLOPE_LIMIT = 0.45
 export function createProceduralVegetationLayout(
   terrain: TerrainSampler,
   seed: number,
+  metadata: SpatialMetadata = ECOLOGY_GRID,
 ): VegetationLayout {
   const random = seededRandom(seed)
+  const width = metadata.width * metadata.cellSizeM
+  const length = metadata.height * metadata.cellSizeM
+  const centerX = metadata.minX + width / 2
+  const centerZ = metadata.minZ + length / 2
+  const legacy = width === 200 && length === 200 && centerX === 0 && centerZ === 0
+  const inBounds = (point: { x: number, z: number }) => legacy || (
+    point.x >= metadata.minX && point.x < metadata.minX + width
+    && point.z >= metadata.minZ && point.z < metadata.minZ + length
+  )
   const clusters = Array.from({ length: 8 }, () => ({
-    x: (random() - 0.5) * SPREAD * 2,
-    z: (random() - 0.5) * SPREAD * 2,
+    x: centerX + (random() - 0.5) * SPREAD * 2 * (width / 200),
+    z: centerZ + (random() - 0.5) * SPREAD * 2 * (length / 200),
   }))
   const trees: VegetationInstance[] = []
   const grass: VegetationInstance[] = []
@@ -41,6 +53,7 @@ export function createProceduralVegetationLayout(
 
   fillInstances(trees, 160, 4000, () => {
     const point = clusteredPoint(clusters, 16, random)
+    if (!inBounds(point)) return null
     if (!eligiblePlant(point.x, point.z, terrain, TREE_SLOPE_LIMIT, 1)) return null
     if (trees.some((tree) => Math.hypot(tree.x - point.x, tree.z - point.z) < TREE_MIN_DISTANCE)) {
       return null
@@ -50,12 +63,16 @@ export function createProceduralVegetationLayout(
 
   fillInstances(grass, 1200, 4000, () => {
     const point = clusteredPoint(clusters, 26, random)
+    if (!inBounds(point)) return null
     if (!eligiblePlant(point.x, point.z, terrain, TREE_SLOPE_LIMIT, 0.2)) return null
     return makeInstance('grass', point, terrain, random, 0.65, 1.4)
   })
 
   fillInstances(rocks, 60, 600, () => {
     const point = uniformPoint(random)
+    point.x = centerX + point.x * (width / 200)
+    point.z = centerZ + point.z * (length / 200)
+    if (!inBounds(point)) return null
     if (terrain.isAquaticAt(point.x, point.z)
       || terrain.distanceToWater(point.x, point.z) < 0
       || terrain.slopeAt(point.x, point.z) > 0.9) return null

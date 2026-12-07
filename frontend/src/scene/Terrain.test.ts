@@ -10,6 +10,15 @@ import {
 import { WATER_BODIES } from './WaterBodies'
 
 describe('terrain surface', () => {
+  it.each([100, 200])('uses the world bounds for a %s-cell-wide terrain', (width) => {
+    const geometry = createTerrainGeometry({ width, height: width, cellSizeM: 5, minX: -width * 2.5, minZ: -width * 2.5 })
+    geometry.computeBoundingBox()
+    expect(geometry.boundingBox!.min.x).toBe(-width * 2.5)
+    expect(geometry.boundingBox!.max.x).toBe(width * 2.5)
+    expect(geometry.boundingBox!.min.z).toBe(-width * 2.5)
+    expect(geometry.boundingBox!.max.z).toBe(width * 2.5)
+    geometry.dispose()
+  })
   it('preserves the Phase 0 height field outside water banks', () => {
     expect(baseHeightAt(0, 0)).toBeCloseTo(4.909239259093738, 10)
     expect(heightAt(0, 0)).toBe(baseHeightAt(0, 0))

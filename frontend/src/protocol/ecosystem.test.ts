@@ -31,6 +31,20 @@ function snapshot() {
 }
 
 describe('parseEcosystemModule', () => {
+  it.each([100, 200])('accepts a %s-cell-wide world without changing the protocol schema', (width) => {
+    const value = snapshot()
+    value.spatial.width = width
+    value.spatial.height = width
+    value.spatial.minX = value.spatial.minZ = -width * 2.5
+    for (const section of [value.spatial.static, value.spatial.dynamic]) {
+      for (const [name, array] of Object.entries(section)) {
+        if (Array.isArray(array)) Object.assign(section, { [name]: Array(width * width).fill(array[0]) })
+      }
+    }
+    expect(parseEcosystemModule(value)?.spatial?.width).toBe(width)
+    value.spatial.dynamic.soilMoisture.pop()
+    expect(parseEcosystemModule(value)).toBeNull()
+  })
   it('accepts a complete finite 40x40 snapshot', () => {
     expect(parseEcosystemModule(snapshot())?.revision).toBe(2)
   })
