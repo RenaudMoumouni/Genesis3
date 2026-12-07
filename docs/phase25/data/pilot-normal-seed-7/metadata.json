@@ -1,0 +1,16 @@
+{
+  "baseline_resource_kg": 13610.354923326224,
+  "checkpoints": [
+    1,
+    7
+  ],
+  "creature_rng_hash": "dfddebef926f145a7f682e80079fd8841b2161f8debfebbc417d132f41d1eea4",
+  "days": 7,
+  "final_state_hash": "b09a9ac8f63a92317bf301f525a0a941372d47fcaab2f46d794458d6bab461d6",
+  "initial_resource_kg": 13610.354923326224,
+  "retained_fraction": 1.0,
+  "sample_ticks": 100,
+  "scenario": "pilot-normal",
+  "schema": 1,
+  "seed": 7
+}

@@ -1,0 +1,6 @@
+metric,measurement_type
+"alive/dead, deaths, food, distance, drinks, behavior totals",exact
+biomass and accessible resource at observation time,exact
+physiology minima/means and critical exposure,sampled
+travel purpose and spatial cell occupancy,sampled
+water-body use from drinking position nearest a bank point,estimated
